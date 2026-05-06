@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+  <head>
+    <meta charset="utf-8" />
+    <title>mock-host CKD-EPI</title>
+    <style>
+      body {
+        font-family: system-ui;
+        margin: 0;
+        padding: 1rem;
+        background: #f5f5f7;
+      }
+      header {
+        margin-bottom: 0.75rem;
+      }
+      iframe {
+        width: 100%;
+        max-width: 480px;
+        height: 640px;
+        border: 1px solid #ccc;
+        border-radius: 8px;
+        background: white;
+      }
+      .log {
+        margin-top: 1rem;
+        font-family: monospace;
+        font-size: 12px;
+        max-width: 480px;
+        max-height: 200px;
+        overflow: auto;
+        background: #111;
+        color: #eee;
+        padding: 0.5rem;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>mock-host</strong> — dev iterativo do CKD-EPI form (sem backend).
+    </header>
+    <iframe
+      id="form"
+      sandbox="allow-scripts"
+      src="/index.html"
+    ></iframe>
+    <pre class="log" id="log"></pre>
+    <script type="module">
+      import { attachMockHost } from './stub-server.ts';
+
+      const iframe = document.getElementById('form');
+      const log = document.getElementById('log');
+      const detach = attachMockHost(iframe);
+
+      window.addEventListener('message', (e) => {
+        if (e.source === iframe.contentWindow) {
+          log.textContent +=
+            new Date().toISOString().substring(11, 23) +
+            ' ← ' +
+            JSON.stringify(e.data) +
+            '\n';
+          log.scrollTop = log.scrollHeight;
+        }
+      });
+
+      window.addEventListener('beforeunload', detach);
+    </script>
+  </body>
+</html>
