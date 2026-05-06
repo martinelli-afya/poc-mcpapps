@@ -5,6 +5,7 @@
   "type": "module",
   "workspaces": [
     "packages/*",
+    "packages/forms/*",
     "apps/*"
   ],
   "scripts": {
