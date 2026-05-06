@@ -16,10 +16,10 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
  * stateless transport instance" — so we create a fresh transport per HTTP
  * request and close it afterwards.
  */
-export async function mountMcpRoute(
-  app: Elysia,
-  mcp: McpServer,
-): Promise<Elysia> {
+// Return type is intentionally inferred: Elysia widens its instance type with each
+// chained `.post`/`.get`, so an explicit `Promise<Elysia>` collides with the wider
+// instance. Same pattern as `registerRoutes` in src/http/routes.ts.
+export async function mountMcpRoute(app: Elysia, mcp: McpServer) {
   return app.post('/mcp', async ({ request }) => {
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
