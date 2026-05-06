@@ -2,7 +2,7 @@ import type {
   CkdEpiInputs,
   CkdEpiValidationError,
   CkdEpiSex,
-} from '@mcp-forms/shared';
+} from './types.js';
 
 const UMOL_L_TO_MG_DL = 1 / 88.4;
 const VALID_SEX: ReadonlyArray<CkdEpiSex> = ['M', 'F'];
