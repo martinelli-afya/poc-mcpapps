@@ -9,21 +9,84 @@ const SYSTEM_PROMPT =
   'TFG, eGFR), invoque a tool correspondente; o sistema renderizará um formulário ' +
   'interativo. Responda em português, conciso, sem auto-apresentação.';
 
-export interface ChatMessage {
+export interface ChatRequestMessage {
   role: 'user' | 'assistant';
+  content: string;
+  tool_use_id?: string;
+  tool_name?: string;
+}
+
+export interface ChatRequestToolResult {
+  tool_use_id: string;
+  tool_name: string;
+  result: Record<string, unknown>;
+}
+
+export interface ChatRequestBody {
+  messages: ChatRequestMessage[];
+  tool_results?: ChatRequestToolResult[];
+}
+
+export interface ChatAssistantMessage {
+  role: 'assistant';
   content: string;
   ui_resource_uri?: string;
   tool_use_id?: string;
   tool_name?: string;
-  tool_result?: unknown;
-}
-
-export interface ChatRequestBody {
-  messages: { role: 'user' | 'assistant'; content: string; tool_result?: unknown }[];
 }
 
 export interface ChatResponseBody {
-  assistant_message: ChatMessage;
+  assistant_message: ChatAssistantMessage;
+}
+
+/** OpenAI Chat Completions message (subset usado pelo orchestrator). */
+type OpenAiMessage =
+  | { role: 'system' | 'user'; content: string }
+  | {
+      role: 'assistant';
+      content: string | null;
+      tool_calls?: {
+        id: string;
+        type: 'function';
+        function: { name: string; arguments: string };
+      }[];
+    }
+  | { role: 'tool'; tool_call_id: string; content: string };
+
+function buildApiMessages(
+  msgs: ChatRequestMessage[],
+  toolResults: ChatRequestToolResult[],
+): OpenAiMessage[] {
+  const out: OpenAiMessage[] = [{ role: 'system', content: SYSTEM_PROMPT }];
+
+  for (const m of msgs) {
+    if (m.role === 'assistant' && m.tool_use_id && m.tool_name) {
+      out.push({
+        role: 'assistant',
+        content: m.content || null,
+        tool_calls: [
+          {
+            id: m.tool_use_id,
+            type: 'function',
+            function: { name: m.tool_name, arguments: '{}' },
+          },
+        ],
+      });
+
+      const tr = toolResults.find((r) => r.tool_use_id === m.tool_use_id);
+      if (tr) {
+        out.push({
+          role: 'tool',
+          tool_call_id: tr.tool_use_id,
+          content: JSON.stringify(tr.result),
+        });
+      }
+    } else {
+      out.push({ role: m.role, content: m.content });
+    }
+  }
+
+  return out;
 }
 
 export function createChatHandler(deps: {
@@ -31,7 +94,10 @@ export function createChatHandler(deps: {
   audit: AuditLogger;
   openai?: OpenAI;
 }) {
+  const useMock = process.env.MOCK_LLM === '1';
+  const mockClient = useMock ? buildMockOpenAI() : undefined;
   const client =
+    mockClient ??
     deps.openai ??
     new OpenAI({
       apiKey: config.databricksToken,
@@ -47,16 +113,13 @@ export function createChatHandler(deps: {
         .map((t) => [t.function.name, t._ui_resource_uri!]),
     );
 
-    const apiMessages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [
-      { role: 'system', content: SYSTEM_PROMPT },
-      ...body.messages.map((m) => ({ role: m.role, content: m.content })),
-    ];
+    const apiMessages = buildApiMessages(body.messages, body.tool_results ?? []);
 
     const resp = await client.chat.completions.create({
       model: config.databricksModel,
       max_tokens: 1024,
-      tools: apiTools as OpenAI.Chat.Completions.ChatCompletionTool[],
-      messages: apiMessages,
+      tools: apiTools,
+      messages: apiMessages as Parameters<typeof client.chat.completions.create>[0]['messages'],
     });
 
     const choice = resp.choices[0];
@@ -66,8 +129,7 @@ export function createChatHandler(deps: {
     let uiResourceUri: string | undefined;
     let toolUseId: string | undefined;
     let toolName: string | undefined;
-    const toolCalls = message?.tool_calls ?? [];
-    for (const call of toolCalls) {
+    for (const call of message?.tool_calls ?? []) {
       if (call.type !== 'function') continue;
       const ui = uiByName.get(call.function.name);
       if (ui) {
@@ -76,10 +138,9 @@ export function createChatHandler(deps: {
         toolName = call.function.name;
         break;
       }
-      // Tools sem _meta.ui.resourceUri seriam executadas aqui no futuro.
     }
 
-    const assistant: ChatMessage = {
+    const assistant: ChatAssistantMessage = {
       role: 'assistant',
       content: (textOut ?? '').trim() || (uiResourceUri ? 'Abrindo formulário…' : ''),
       ...(uiResourceUri && { ui_resource_uri: uiResourceUri }),
@@ -90,6 +151,7 @@ export function createChatHandler(deps: {
     await deps.audit.write({
       kind: 'chat_turn',
       user_messages: body.messages.length,
+      tool_results_replayed: body.tool_results?.length ?? 0,
       assistant,
       finish_reason: choice?.finish_reason,
       usage: resp.usage,
@@ -97,4 +159,79 @@ export function createChatHandler(deps: {
 
     return { assistant_message: assistant };
   };
+}
+
+function buildMockOpenAI(): OpenAI {
+  return {
+    chat: {
+      completions: {
+        create: async (args: { messages: OpenAiMessage[] }) => {
+          const last = args.messages[args.messages.length - 1];
+          const lastText =
+            last && (last.role === 'user' || last.role === 'system')
+              ? (last.content as string)
+              : '';
+
+          const hasToolMessage = args.messages.some((m) => m.role === 'tool');
+
+          if (!hasToolMessage && /ckd-?epi|tfg|egfr|cl[ae]arance|fun[cç][aã]o renal/i.test(lastText)) {
+            return {
+              id: 'mock_chatcmpl_1',
+              object: 'chat.completion',
+              created: 0,
+              model: 'mock',
+              choices: [
+                {
+                  index: 0,
+                  finish_reason: 'tool_calls',
+                  message: {
+                    role: 'assistant',
+                    content: 'Vou abrir o formulário de CKD-EPI.',
+                    tool_calls: [
+                      {
+                        id: `tu_${Date.now()}`,
+                        type: 'function',
+                        function: { name: 'calculate_ckd_epi', arguments: '{}' },
+                      },
+                    ],
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+            };
+          }
+
+          const toolMsg = args.messages.find((m) => m.role === 'tool') as
+            | { content: string }
+            | undefined;
+          let summary = '';
+          if (toolMsg?.content) {
+            try {
+              const parsed = JSON.parse(toolMsg.content);
+              summary = `Resultado: TFG ${parsed.egfr_rounded} mL/min/1.73m² (estágio ${parsed.stage}, ${parsed.description}).`;
+            } catch {
+              summary = 'Resultado registrado.';
+            }
+          }
+          return {
+            id: 'mock_chatcmpl_2',
+            object: 'chat.completion',
+            created: 0,
+            model: 'mock',
+            choices: [
+              {
+                index: 0,
+                finish_reason: 'stop',
+                message: {
+                  role: 'assistant',
+                  content: summary || 'Em que posso ajudar?',
+                },
+              },
+            ],
+            usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+          };
+        },
+      },
+    },
+  } as unknown as OpenAI;
 }

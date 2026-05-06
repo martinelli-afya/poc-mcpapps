@@ -1,0 +1,56 @@
+.layout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  flex: 1;
+  min-height: 0;
+}
+.scroller {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-right: 0.25rem;
+}
+.bubble {
+  max-width: 80%;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+.user { align-self: flex-end; background: #4f46e5; color: white; }
+.assistant { align-self: flex-start; background: #f3f4f6; color: #111; }
+.systemHint {
+  align-self: stretch;
+  text-align: center;
+  color: #777;
+  font-size: 0.75rem;
+  font-style: italic;
+}
+.inputRow {
+  display: flex;
+  gap: 0.5rem;
+}
+.input {
+  flex: 1;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font-size: 0.9375rem;
+}
+.sendBtn {
+  padding: 0.5rem 1rem;
+  background: #4f46e5;
+  color: white;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.sendBtn:disabled { background: #888; cursor: not-allowed; }
+.error {
+  color: #b91c1c;
+  font-size: 0.875rem;
+}

@@ -30,8 +30,18 @@ export async function registerRoutes(
           t.Object({
             role: t.Union([t.Literal('user'), t.Literal('assistant')]),
             content: t.String(),
-            tool_result: t.Optional(t.Unknown()),
+            tool_use_id: t.Optional(t.String()),
+            tool_name: t.Optional(t.String()),
           }),
+        ),
+        tool_results: t.Optional(
+          t.Array(
+            t.Object({
+              tool_use_id: t.String(),
+              tool_name: t.String(),
+              result: t.Unknown(),
+            }),
+          ),
         ),
       }),
     },
