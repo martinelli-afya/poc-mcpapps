@@ -71,6 +71,16 @@ export async function buildOpenAiToolsCatalog(server: McpServer): Promise<OpenAi
       (meta?.['ui/resourceUri'] as string | undefined) ??
       ((meta?.ui as Record<string, unknown> | undefined)?.resourceUri as string | undefined);
 
+    // Para tools com UI form (`_meta.ui.resourceUri`), remover `required` do
+    // schema enviado ao LLM. Caso contrário, modelos como gpt-4o-mini se recusam
+    // a invocar a tool com argumentos vazios (preferindo pedir os valores em
+    // texto) — o que quebra o fluxo MCP Apps. Os campos continuam validados
+    // server-side via Zod quando o form de fato submete os valores.
+    if (uiResourceUri && parameters && typeof parameters === 'object') {
+      const { required: _required, ...rest } = parameters as { required?: unknown };
+      parameters = rest as Record<string, unknown>;
+    }
+
     out.push({
       type: 'function',
       function: {

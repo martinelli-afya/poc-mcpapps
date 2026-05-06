@@ -28,7 +28,10 @@ export function registerCalculateCkdEpiTool(
     {
       description:
         'Calcula a TFG estimada via fórmula CKD-EPI 2021 race-free e retorna estágio KDIGO. ' +
-        'Use quando o usuário pedir cálculo de função renal, TFG, eGFR, ou clearance estimado.',
+        'Use quando o usuário pedir cálculo de função renal, TFG, eGFR, ou clearance estimado. ' +
+        'Invoque IMEDIATAMENTE — mesmo sem ter os valores. Pode chamar com argumentos vazios ({}). ' +
+        'O sistema renderiza um formulário interativo para o usuário preencher; ' +
+        'NÃO peça os valores em texto.',
       inputSchema,
       _meta: { ui: { resourceUri: CKD_EPI_RESOURCE_URI } },
     },

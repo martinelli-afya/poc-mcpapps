@@ -5,9 +5,14 @@ import type { AuditLogger } from '../audit/logger.js';
 import { buildOpenAiToolsCatalog } from './tools-catalog.js';
 
 const SYSTEM_PROMPT =
-  'Você é um assistente clínico. Quando o usuário pedir cálculos clínicos (CKD-EPI, ' +
-  'TFG, eGFR), invoque a tool correspondente; o sistema renderizará um formulário ' +
-  'interativo. Responda em português, conciso, sem auto-apresentação.';
+  'Você é um assistente clínico. Quando o usuário pedir um cálculo clínico ' +
+  '(CKD-EPI, TFG, eGFR, clearance, função renal), você DEVE invocar a tool ' +
+  'correspondente IMEDIATAMENTE — mesmo que ainda não tenha os valores. ' +
+  'Nunca peça os valores em texto: o sistema renderiza automaticamente um ' +
+  'formulário interativo quando você invoca a tool, e é nesse formulário que ' +
+  'o usuário preenche os dados. Chamar a tool com argumentos vazios ({}) é o ' +
+  'comportamento correto e esperado nessa situação. Em outras conversas, ' +
+  'responda em português, conciso, sem auto-apresentação.';
 
 export interface ChatRequestMessage {
   role: 'user' | 'assistant';
