@@ -1,0 +1,12 @@
+.root {
+  font-family: system-ui, -apple-system, sans-serif;
+  max-width: 720px;
+  margin: 0 auto;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem;
+  box-sizing: border-box;
+}
+.title { margin: 0 0 0.5rem; font-size: 1.125rem; }
+.subtitle { color: #555; margin: 0 0 1rem; font-size: 0.875rem; }

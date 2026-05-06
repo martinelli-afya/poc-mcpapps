@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>MCP-UI Sandbox</title>
+</head>
+<body>
+  <script>
+    // Minimal proxy: mounts incoming srcdoc into an iframe, forwards postMessage.
+    // The lib's AppRenderer is the source of truth; this is a placeholder.
+    window.parent.postMessage({type: 'mcp-ui-sandbox-ready'}, '*');
+  </script>
+</body>
+</html>
