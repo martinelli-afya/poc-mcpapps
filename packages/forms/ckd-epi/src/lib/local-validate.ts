@@ -12,6 +12,9 @@ export function fieldErrorsForUI(inputs: CkdEpiInputs): FormErrorMap {
   const errors = validateCkdEpiInputs(inputs);
   const map: FormErrorMap = {};
   for (const e of errors) {
+    // creatinine out_of_range is delegated to server validation;
+    // only type errors (not_a_number, invalid_unit) are shown inline.
+    if (e.field === 'creatinine' && e.code === 'out_of_range') continue;
     if (!map[e.field]) map[e.field] = humanize(e);
   }
   return map;

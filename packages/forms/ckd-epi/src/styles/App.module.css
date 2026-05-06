@@ -1,0 +1,9 @@
+.root {
+  font-family: system-ui, -apple-system, sans-serif;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 1rem;
+  color: #111;
+}
+.title { font-size: 1.25rem; margin: 0 0 0.5rem; }
+.subtitle { color: #555; margin: 0 0 1rem; font-size: 0.875rem; }

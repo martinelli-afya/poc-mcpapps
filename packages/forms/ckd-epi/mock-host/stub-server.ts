@@ -1,6 +1,15 @@
 // Mock-host: simula o lado do host MCP Apps respondendo ao postMessage do form.
 // Não é o McpServer real — é apenas o suficiente para o form funcionar em dev.
 //
+// Protocolo ext-apps (@modelcontextprotocol/ext-apps):
+//   1. Form → host: JSON-RPC request  { jsonrpc:'2.0', id, method:'ui/initialize', params:{...} }
+//   2. Host → form: JSON-RPC response { jsonrpc:'2.0', id, result:{ protocolVersion, hostInfo, hostCapabilities, hostContext } }
+//   3. Form → host: JSON-RPC notif   { jsonrpc:'2.0', method:'ui/notifications/initialized' }
+//   4. Form → host: JSON-RPC request  { jsonrpc:'2.0', id, method:'tools/call', params:{ name, arguments } }
+//   5. Host → form: JSON-RPC response { jsonrpc:'2.0', id, result:{ content, structuredContent } }
+//   6. Form → host: JSON-RPC request  { jsonrpc:'2.0', id, method:'ui/update-model-context', params:{...} }
+//   7. Host → form: JSON-RPC response { jsonrpc:'2.0', id, result:{} }
+//
 // Nota: ckdEpiCalculate foi inlineada aqui (em vez de importada de apps/server)
 // para evitar problemas de resolução cross-workspace no TypeScript/Vite.
 // Isso é aceitável pois o mock-host é dev-only.
@@ -70,6 +79,12 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
+interface JsonRpcNotification {
+  jsonrpc: '2.0';
+  method: string;
+  params?: Record<string, unknown>;
+}
+
 interface JsonRpcResponse {
   jsonrpc: '2.0';
   id: number | string;
@@ -88,20 +103,23 @@ export function attachMockHost(iframe: HTMLIFrameElement): () => void {
     if (event.source !== iframe.contentWindow) return;
     const data = event.data;
 
-    if (data?.type === 'ui-lifecycle-iframe-ready') {
-      // Sinal do form: pronto pra receber renderData. Não enviamos nada nesta POC.
+    // Ignore non-JSON-RPC messages
+    if (!data || data.jsonrpc !== '2.0') return;
+
+    // Notifications (no id) — no response needed
+    if (typeof data.id === 'undefined') {
+      // ui/notifications/initialized: form confirmed init
       return;
     }
 
-    if (data?.jsonrpc === '2.0' && typeof data.method === 'string') {
-      handleJsonRpc(data as JsonRpcRequest).then(send).catch((err) => {
-        send({
-          jsonrpc: '2.0',
-          id: (data as JsonRpcRequest).id,
-          error: { code: -32603, message: String(err) },
-        } satisfies JsonRpcResponse);
-      });
-    }
+    const req = data as JsonRpcRequest;
+    handleJsonRpc(req).then(send).catch((err) => {
+      send({
+        jsonrpc: '2.0',
+        id: req.id,
+        error: { code: -32603, message: String(err) },
+      } satisfies JsonRpcResponse);
+    });
   }
 
   window.addEventListener('message', onMessage);
@@ -110,14 +128,19 @@ export function attachMockHost(iframe: HTMLIFrameElement): () => void {
 
 async function handleJsonRpc(req: JsonRpcRequest): Promise<JsonRpcResponse> {
   switch (req.method) {
-    case 'initialize':
+    // ext-apps protocol: form sends ui/initialize (not MCP initialize)
+    case 'ui/initialize':
       return {
         jsonrpc: '2.0',
         id: req.id,
         result: {
-          protocolVersion: '2025-03-26',
-          capabilities: { tools: {} },
-          serverInfo: { name: 'mock-host', version: '0.0.1' },
+          protocolVersion: '2025-11-21',
+          hostInfo: { name: 'mock-host', version: '0.0.1' },
+          hostCapabilities: {
+            serverTools: {},
+            updateModelContext: {},
+          },
+          hostContext: {},
         },
       };
 
@@ -165,6 +188,14 @@ async function handleJsonRpc(req: JsonRpcRequest): Promise<JsonRpcResponse> {
         },
       };
     }
+
+    // Form announces result to host model context — just acknowledge
+    case 'ui/update-model-context':
+      return {
+        jsonrpc: '2.0',
+        id: req.id,
+        result: {},
+      };
 
     default:
       return {
