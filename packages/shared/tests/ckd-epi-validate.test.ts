@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { validateCkdEpiInputs } from '../../src/domain/ckd-epi-validate.js';
+import { validateCkdEpiInputs } from '../src/ckd-epi-validate.js';
 
 describe('validateCkdEpiInputs', () => {
   test('input válido retorna sem erros', () => {

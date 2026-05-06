@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
 import { ckdEpiCalculate } from '../../domain/ckd-epi-calculate.js';
-import { validateCkdEpiInputs } from '../../domain/ckd-epi-validate.js';
+import { validateCkdEpiInputs } from '@mcp-forms/shared';
 import { CKD_EPI_RESOURCE_URI } from '../resources/ckd-epi-form.js';
 import type { AuditLogger } from '../../audit/logger.js';
 import type { CkdEpiInputs } from '@mcp-forms/shared';

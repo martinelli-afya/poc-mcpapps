@@ -46,6 +46,9 @@ describe('resource ui://forms/ckd-epi/v1', () => {
     if (!('text' in c)) throw new Error('Expected text content, got blob');
     expect(typeof c.text).toBe('string');
     expect(c.text).toContain('CKD-EPI');
+    expect(c.text).toContain('<!DOCTYPE html>');
+    // Bundle real tem o root div do React
+    expect(c.text).toContain('id="root"');
     await client.close();
   });
 });
