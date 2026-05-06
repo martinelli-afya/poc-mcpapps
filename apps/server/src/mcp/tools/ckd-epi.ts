@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ckdEpiCalculate } from '../../domain/ckd-epi-calculate.js';
 import { validateCkdEpiInputs } from '../../domain/ckd-epi-validate.js';
 import { CKD_EPI_RESOURCE_URI } from '../resources/ckd-epi-form.js';
+import type { AuditLogger } from '../../audit/logger.js';
 import type { CkdEpiInputs } from '@mcp-forms/shared';
 
 const inputSchema = {
@@ -17,7 +18,10 @@ const inputSchema = {
   sex: z.enum(['M', 'F']).describe('Sexo biológico (M: masculino, F: feminino).'),
 } as const;
 
-export function registerCalculateCkdEpiTool(server: McpServer): void {
+export function registerCalculateCkdEpiTool(
+  server: McpServer,
+  audit: AuditLogger,
+): void {
   registerAppTool(
     server,
     'calculate_ckd_epi',
@@ -26,26 +30,40 @@ export function registerCalculateCkdEpiTool(server: McpServer): void {
         'Calcula a TFG estimada via fórmula CKD-EPI 2021 race-free e retorna estágio KDIGO. ' +
         'Use quando o usuário pedir cálculo de função renal, TFG, eGFR, ou clearance estimado.',
       inputSchema,
-      _meta: {
-        ui: {
-          resourceUri: CKD_EPI_RESOURCE_URI,
-        },
-      },
+      _meta: { ui: { resourceUri: CKD_EPI_RESOURCE_URI } },
     },
     async (raw) => {
       const inputs = raw as CkdEpiInputs;
       const errors = validateCkdEpiInputs(inputs);
       if (errors.length > 0) {
-        const summary = errors
-          .map((e) => `- ${e.field}: ${e.message}`)
-          .join('\n');
+        await audit.write({
+          kind: 'tool_call',
+          tool: 'calculate_ckd_epi',
+          inputs,
+          status: 'invalid_input',
+          errors,
+        });
         return {
           isError: true,
-          content: [{ type: 'text', text: `Inputs inválidos:\n${summary}` }],
+          content: [
+            {
+              type: 'text',
+              text:
+                'Inputs inválidos:\n' +
+                errors.map((e) => `- ${e.field}: ${e.message}`).join('\n'),
+            },
+          ],
           structuredContent: { errors },
         };
       }
       const result = ckdEpiCalculate(inputs);
+      await audit.write({
+        kind: 'tool_call',
+        tool: 'calculate_ckd_epi',
+        inputs,
+        status: 'ok',
+        result,
+      });
       return {
         content: [
           {

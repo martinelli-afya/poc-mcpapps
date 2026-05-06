@@ -18,7 +18,8 @@ async function makeClient() {
 }
 
 beforeAll(async () => {
-  const mcp = await buildMcpServer();
+  const audit = { write: async () => {}, flush: async () => {} };
+  const mcp = await buildMcpServer({ audit });
   const app = new Elysia();
   await mountMcpRoute(app, mcp);
   listening = app.listen(PORT);
