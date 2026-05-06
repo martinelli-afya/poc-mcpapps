@@ -10,6 +10,8 @@
   ],
   "scripts": {
     "dev:server": "bun --filter '@mcp-forms/server' dev",
+    "dev:form:ckd-epi": "bun --filter '@mcp-forms/form-ckd-epi' dev",
+    "build:forms": "bun scripts/build-forms.ts",
     "test": "bun --filter '*' test",
     "typecheck": "bun --filter '*' typecheck"
   },
