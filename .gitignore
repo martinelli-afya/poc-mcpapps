@@ -6,3 +6,5 @@ bun.lockb.bak
 *.log
 .DS_Store
 audit-logs/
+test-results/
+playwright-report/
