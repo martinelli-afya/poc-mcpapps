@@ -1,8 +1,15 @@
-import { Elysia } from 'elysia';
+import type { Elysia } from 'elysia';
+import { mountMcpRoute } from '../mcp/transport.js';
+import { buildMcpServer } from '../mcp/server.js';
+import { createAuditLogger } from '../audit/logger.js';
+import { config } from '../config.js';
 
-// Elysia's generic type grows with each chained route, so we let TS infer
-// the return type rather than constraining it to the bare Elysia type.
-// eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
-export function registerRoutes(app: Elysia) {
-  return app.get('/health', () => ({ ok: true }));
+// Return type intentionally inferred — Elysia widens its instance type with each
+// chained route.
+export async function registerRoutes(app: Elysia) {
+  const audit = createAuditLogger({ filePath: config.auditLogPath });
+  const mcp = await buildMcpServer({ audit });
+  app.get('/health', () => ({ ok: true }));
+  await mountMcpRoute(app, mcp);
+  return app;
 }

@@ -3,7 +3,7 @@ import { config } from './config.js';
 import { registerRoutes } from './http/routes.js';
 
 const app = new Elysia();
-registerRoutes(app);
+await registerRoutes(app);
 
 app.listen(config.port, ({ port }) => {
   console.log(`mcp-forms server listening on :${port}`);
