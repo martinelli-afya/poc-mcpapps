@@ -9,7 +9,9 @@
     "apps/*"
   ],
   "scripts": {
-    "dev:server": "bun --filter '@mcp-forms/server' dev",
+    "dev": "concurrently --kill-others-on-fail --names server,web --prefix-colors cyan,magenta 'bun run dev:server' 'bun run dev:web'",
+    "dev:server": "cd apps/server && bun run dev",
+    "dev:web": "cd apps/web && bun run dev",
     "dev:form:ckd-epi": "bun --filter '@mcp-forms/form-ckd-epi' dev",
     "build:forms": "bun scripts/build-forms.ts",
     "test": "bun --filter '*' test",
@@ -17,7 +19,8 @@
   },
   "devDependencies": {
     "typescript": "^5.5.0",
-    "@types/bun": "^1.3.0"
+    "@types/bun": "^1.3.0",
+    "concurrently": "^9.2.1"
   },
   "engines": {
     "bun": ">=1.3.0"
