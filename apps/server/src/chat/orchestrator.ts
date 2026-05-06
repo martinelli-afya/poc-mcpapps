@@ -94,7 +94,10 @@ export function createChatHandler(deps: {
   audit: AuditLogger;
   openai?: OpenAI;
 }) {
+  const useMock = process.env.MOCK_LLM === '1';
+  const mockClient = useMock ? buildMockOpenAI() : undefined;
   const client =
+    mockClient ??
     deps.openai ??
     new OpenAI({
       apiKey: config.databricksToken,
@@ -156,4 +159,79 @@ export function createChatHandler(deps: {
 
     return { assistant_message: assistant };
   };
+}
+
+function buildMockOpenAI(): OpenAI {
+  return {
+    chat: {
+      completions: {
+        create: async (args: { messages: OpenAiMessage[] }) => {
+          const last = args.messages[args.messages.length - 1];
+          const lastText =
+            last && (last.role === 'user' || last.role === 'system')
+              ? (last.content as string)
+              : '';
+
+          const hasToolMessage = args.messages.some((m) => m.role === 'tool');
+
+          if (!hasToolMessage && /ckd-?epi|tfg|egfr|cl[ae]arance|fun[cç][aã]o renal/i.test(lastText)) {
+            return {
+              id: 'mock_chatcmpl_1',
+              object: 'chat.completion',
+              created: 0,
+              model: 'mock',
+              choices: [
+                {
+                  index: 0,
+                  finish_reason: 'tool_calls',
+                  message: {
+                    role: 'assistant',
+                    content: 'Vou abrir o formulário de CKD-EPI.',
+                    tool_calls: [
+                      {
+                        id: `tu_${Date.now()}`,
+                        type: 'function',
+                        function: { name: 'calculate_ckd_epi', arguments: '{}' },
+                      },
+                    ],
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+            };
+          }
+
+          const toolMsg = args.messages.find((m) => m.role === 'tool') as
+            | { content: string }
+            | undefined;
+          let summary = '';
+          if (toolMsg?.content) {
+            try {
+              const parsed = JSON.parse(toolMsg.content);
+              summary = `Resultado: TFG ${parsed.egfr_rounded} mL/min/1.73m² (estágio ${parsed.stage}, ${parsed.description}).`;
+            } catch {
+              summary = 'Resultado registrado.';
+            }
+          }
+          return {
+            id: 'mock_chatcmpl_2',
+            object: 'chat.completion',
+            created: 0,
+            model: 'mock',
+            choices: [
+              {
+                index: 0,
+                finish_reason: 'stop',
+                message: {
+                  role: 'assistant',
+                  content: summary || 'Em que posso ajudar?',
+                },
+              },
+            ],
+            usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+          };
+        },
+      },
+    },
+  } as unknown as OpenAI;
 }

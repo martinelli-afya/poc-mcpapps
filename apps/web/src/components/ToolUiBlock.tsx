@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { UIResourceRenderer } from '@mcp-ui/client';
-import type { UIActionResult } from '@mcp-ui/client';
 import type { EmbeddedResource } from '@modelcontextprotocol/sdk/types.js';
 import type { CkdEpiResult } from '@mcp-forms/shared';
 import { getMcpClient } from '../mcp/client.js';
@@ -13,6 +12,15 @@ interface Props {
   resourceUri: string;
   existingResult?: CkdEpiResult;
   onResult(result: CkdEpiResult): void;
+}
+
+interface JsonRpcMessage {
+  jsonrpc: '2.0';
+  id?: number | string;
+  method?: string;
+  params?: Record<string, unknown>;
+  result?: unknown;
+  error?: { code: number; message: string };
 }
 
 export function ToolUiBlock({
@@ -52,6 +60,85 @@ export function ToolUiBlock({
     };
   }, [resourceUri]);
 
+  // JSON-RPC bridge: intercepts ext-apps messages from any iframe and routes them
+  // to the real MCP server. We reply directly to event.source (the iframe window)
+  // so we don't need to hold a ref to the iframe element.
+  useEffect(() => {
+    async function handleMessage(event: MessageEvent) {
+      const data = event.data as JsonRpcMessage | null;
+      if (!data || data.jsonrpc !== '2.0') return;
+
+      // Only handle requests (have an id and method), not responses or notifications
+      if (typeof data.id === 'undefined' || !data.method) return;
+
+      const source = event.source as Window | null;
+      if (!source) return;
+
+      const reply = (msg: unknown) => source.postMessage(msg, '*');
+
+      const { id, method, params } = data;
+
+      try {
+        if (method === 'ui/initialize') {
+          reply({
+            jsonrpc: '2.0',
+            id,
+            result: {
+              protocolVersion: '2025-11-21',
+              hostInfo: { name: 'mcp-forms-web', version: '0.1.0' },
+              hostCapabilities: { serverTools: {}, updateModelContext: {} },
+              hostContext: {},
+            },
+          });
+          return;
+        }
+
+        if (method === 'tools/call') {
+          const p = params as { name?: string; arguments?: Record<string, unknown> } | undefined;
+          const client = await getMcpClient();
+          const toolResult = await client.callTool({
+            name: p?.name ?? '',
+            arguments: p?.arguments ?? {},
+          });
+
+          // If result indicates a CkdEpiResult, call onResult so the chat gets updated
+          const sc = (toolResult as { structuredContent?: CkdEpiResult }).structuredContent;
+          if (sc && !toolResult.isError && (sc as CkdEpiResult).formula_version === 'ckd-epi-2021') {
+            onResult(sc as CkdEpiResult);
+          }
+
+          reply({
+            jsonrpc: '2.0',
+            id,
+            result: toolResult,
+          });
+          return;
+        }
+
+        if (method === 'ui/update-model-context') {
+          reply({ jsonrpc: '2.0', id, result: {} });
+          return;
+        }
+
+        // Unknown method — acknowledge to prevent the form from hanging
+        reply({
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32601, message: `method not implemented: ${method}` },
+        });
+      } catch (err) {
+        reply({
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32603, message: String(err) },
+        });
+      }
+    }
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [onResult]);
+
   if (error) {
     return (
       <div className={styles.fallback} data-testid="ui-block-error">
@@ -70,21 +157,6 @@ export function ToolUiBlock({
 
   const proxyUrl = new URL(env.sandboxUrl, window.location.origin).toString();
 
-  async function handleUIAction(action: UIActionResult): Promise<unknown> {
-    if (action.type === 'tool') {
-      const sc = (action.payload.params as unknown) as CkdEpiResult | undefined;
-      if (sc?.formula_version === 'ckd-epi-2021') {
-        onResult(sc);
-      }
-    } else if (action.type === 'link') {
-      const url = action.payload.url;
-      if (url.startsWith('https://') || url.startsWith('http://')) {
-        window.open(url, '_blank', 'noopener,noreferrer');
-      }
-    }
-    return { isError: false };
-  }
-
   return (
     <div
       data-testid="ui-block"
@@ -93,13 +165,13 @@ export function ToolUiBlock({
     >
       <UIResourceRenderer
         resource={resource}
-        onUIAction={handleUIAction}
         htmlProps={{
           proxy: proxyUrl,
           style: { width: '100%', height: '520px', border: 'none' },
           iframeRenderData: existingResult
             ? { structuredContent: existingResult }
             : undefined,
+          sandboxPermissions: 'allow-forms',
         }}
       />
     </div>
