@@ -10,6 +10,19 @@
         "typescript": "^5.5.0",
       },
     },
+    "apps/chat": {
+      "name": "@mcp-forms/chat",
+      "version": "0.1.0",
+      "dependencies": {
+        "@mcp-forms/mcp-runtime": "workspace:*",
+        "@mcp-forms/shared": "workspace:*",
+        "@modelcontextprotocol/sdk": "^1.18.0",
+        "elysia": "^1.1.0",
+        "openai": "^4.60.0",
+        "zod": "^3.23.0",
+        "zod-to-json-schema": "^3.25.2",
+      },
+    },
     "apps/mcp-forms": {
       "name": "@mcp-forms/mcp-forms",
       "version": "0.1.0",
@@ -188,6 +201,8 @@
     "@jridgewell/sourcemap-codec": ["@jridgewell/sourcemap-codec@1.5.5", "", {}, "sha512-cYQ9310grqxueWbl+WuIUIaiUaDcj7WOq5fVhEljNVgRfOUhY9fy2zTvfoqWsnebh8Sl70VScFbICvJnLKB0Og=="],
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
+
+    "@mcp-forms/chat": ["@mcp-forms/chat@workspace:apps/chat"],
 
     "@mcp-forms/form-ckd-epi": ["@mcp-forms/form-ckd-epi@workspace:packages/forms/ckd-epi"],
 
