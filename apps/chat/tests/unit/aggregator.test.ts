@@ -164,4 +164,44 @@ describe('McpAggregator', () => {
     };
     expect(result.content[0]!.text).toBe('pong');
   });
+
+  test('callTool throws clearly when tool disappears after reconnect', async () => {
+    let listToolsCallCount = 0;
+    const flaky = {
+      listTools: async () => {
+        listToolsCallCount++;
+        // First connect: tool 'ping' exists. After reconnect: tool gone.
+        return listToolsCallCount === 1
+          ? { tools: [{ name: 'ping', description: 'p' }] }
+          : { tools: [] };
+      },
+      callTool: async () => ({ content: [{ type: 'text', text: 'pong' }] }),
+    };
+
+    let factoryCalls = 0;
+    const factory: McpClientFactory = async () => {
+      factoryCalls++;
+      return flaky as unknown as Awaited<ReturnType<McpClientFactory>>;
+    };
+
+    const agg = new McpAggregator(
+      [{ namespace: 'flaky', url: 'http://flaky/mcp' }],
+      factory,
+    );
+    await agg.start();
+
+    // Tool exists; client is ready.
+    expect(agg.getTools().map((t) => t.name)).toEqual(['flaky__ping']);
+
+    // Simulate the client being lost (e.g., disconnect): clear the internal map
+    // by triggering reconnect — but we want to test the post-reconnect path
+    // inside callTool. Instead, drop the client manually via reconnect that
+    // re-lists with empty tools.
+    // Force the "missing client" branch: delete the cached client and call.
+    (agg as unknown as { clients: Map<string, unknown> }).clients.delete('flaky');
+
+    await expect(agg.callTool('flaky__ping', {})).rejects.toThrow(
+      /no longer available after reconnect/i,
+    );
+  });
 });

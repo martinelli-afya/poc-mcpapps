@@ -122,7 +122,7 @@ export class McpAggregator {
     prefixedName: string,
     args: Record<string, unknown>,
   ): Promise<unknown> {
-    const tool = this.tools.find((t) => t.name === prefixedName);
+    let tool = this.tools.find((t) => t.name === prefixedName);
     if (!tool) throw new Error(`Unknown tool: ${prefixedName}`);
 
     let client = this.clients.get(tool.namespace);
@@ -131,6 +131,11 @@ export class McpAggregator {
       client = this.clients.get(tool.namespace);
       if (!client) {
         throw new Error(`MCP unavailable: ${tool.namespace}`);
+      }
+      // Tool list may have changed during reconnect — re-look up.
+      tool = this.tools.find((t) => t.name === prefixedName);
+      if (!tool) {
+        throw new Error(`Tool no longer available after reconnect: ${prefixedName}`);
       }
     }
 
