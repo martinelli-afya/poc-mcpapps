@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const ConsultationSummarySchema = z.object({
   id: z.string(),
   patient_id: z.string(),
-  date: z.string(), // ISO 8601
+  date: z.string().datetime(),
   specialty: z.string(),
   professional: z.string(),
   reason: z.string(),
