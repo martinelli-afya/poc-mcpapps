@@ -204,4 +204,32 @@ describe('McpAggregator', () => {
       /no longer available after reconnect/i,
     );
   });
+
+  test('callTool failure marks namespace degraded with lastError', async () => {
+    let listCalls = 0;
+    const flaky = {
+      listTools: async () => {
+        listCalls++;
+        return { tools: [{ name: 'ping', description: 'p' }] };
+      },
+      callTool: async () => {
+        throw new Error('connection reset');
+      },
+    };
+    const factory: McpClientFactory = async () =>
+      flaky as unknown as Awaited<ReturnType<McpClientFactory>>;
+
+    const agg = new McpAggregator(
+      [{ namespace: 'flaky', url: 'http://flaky/mcp' }],
+      factory,
+    );
+    await agg.start();
+    expect(agg.getStatus()[0]!.status).toBe('ready');
+
+    await expect(agg.callTool('flaky__ping', {})).rejects.toThrow(/connection reset/);
+
+    const status = agg.getStatus()[0]!;
+    expect(status.status).toBe('degraded');
+    expect(status.lastError).toContain('connection reset');
+  });
 });

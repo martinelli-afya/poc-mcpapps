@@ -139,9 +139,20 @@ export class McpAggregator {
       }
     }
 
-    return client.callTool({
-      name: tool.toolName,
-      arguments: args,
-    });
+    try {
+      return await client.callTool({
+        name: tool.toolName,
+        arguments: args,
+      });
+    } catch (err) {
+      this.clients.delete(tool.namespace);
+      this.status.set(tool.namespace, {
+        namespace: tool.namespace,
+        url: tool.mcpUrl,
+        status: 'degraded',
+        lastError: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    }
   }
 }
