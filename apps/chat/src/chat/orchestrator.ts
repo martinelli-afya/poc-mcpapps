@@ -303,6 +303,39 @@ function buildMockOpenAI(): OpenAI {
             };
           }
 
+          if (
+            !hasToolMessage &&
+            /consultas?|atendimento(s)?/i.test(lastText)
+          ) {
+            return {
+              id: 'mock_chatcmpl_consults',
+              object: 'chat.completion',
+              created: 0,
+              model: 'mock',
+              choices: [
+                {
+                  index: 0,
+                  finish_reason: 'tool_calls',
+                  message: {
+                    role: 'assistant',
+                    content: null,
+                    tool_calls: [
+                      {
+                        id: `tu_${Date.now()}`,
+                        type: 'function',
+                        function: {
+                          name: 'consultations__list_patient_consultations',
+                          arguments: JSON.stringify({ patient_id: 'p-100' }),
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+            };
+          }
+
           const toolMsg = args.messages.find((m) => m.role === 'tool') as
             | { content: string }
             | undefined;
@@ -312,6 +345,9 @@ function buildMockOpenAI(): OpenAI {
               const parsed = JSON.parse(toolMsg.content);
               if (parsed.egfr_rounded != null) {
                 summary = `Resultado: TFG ${parsed.egfr_rounded} mL/min/1.73m² (estágio ${parsed.stage}, ${parsed.description}).`;
+              } else if (parsed.structuredContent?.items != null) {
+                const items = parsed.structuredContent.items as unknown[];
+                summary = `Encontrei ${items.length} consulta(s) do paciente.`;
               }
             } catch {
               /* fall through */
