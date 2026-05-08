@@ -1,0 +1,136 @@
+[
+  {
+    "id": "c-001",
+    "patient_id": "p-100",
+    "date": "2025-01-15T10:00:00Z",
+    "specialty": "Clínica Geral",
+    "professional": "Dr. A. Silva",
+    "reason": "Consulta de rotina",
+    "anamnesis": "Paciente relata fadiga ocasional. Nega febre.",
+    "hypotheses": ["Astenia inespecífica"],
+    "conduct": "Solicitar hemograma e TSH.",
+    "prescriptions": []
+  },
+  {
+    "id": "c-002",
+    "patient_id": "p-100",
+    "date": "2025-03-20T14:30:00Z",
+    "specialty": "Endocrinologia",
+    "professional": "Dra. B. Costa",
+    "reason": "Avaliação de TSH alterado",
+    "anamnesis": "TSH 8,2 mUI/L em exame de janeiro. Sintomas leves.",
+    "hypotheses": ["Hipotireoidismo subclínico"],
+    "conduct": "Iniciar levotiroxina 25mcg/dia.",
+    "prescriptions": [
+      { "drug": "Levotiroxina", "dose": "25mcg", "frequency": "1x/dia em jejum", "duration_days": null }
+    ]
+  },
+  {
+    "id": "c-003",
+    "patient_id": "p-100",
+    "date": "2025-06-12T09:15:00Z",
+    "specialty": "Endocrinologia",
+    "professional": "Dra. B. Costa",
+    "reason": "Reavaliação",
+    "anamnesis": "Boa adesão. Sintomas remitiram.",
+    "hypotheses": ["Hipotireoidismo subclínico em tratamento"],
+    "conduct": "Manter dose. Repetir TSH em 3 meses.",
+    "prescriptions": [
+      { "drug": "Levotiroxina", "dose": "25mcg", "frequency": "1x/dia em jejum", "duration_days": null }
+    ]
+  },
+  {
+    "id": "c-004",
+    "patient_id": "p-200",
+    "date": "2025-02-08T11:00:00Z",
+    "specialty": "Cardiologia",
+    "professional": "Dr. C. Rocha",
+    "reason": "Hipertensão",
+    "anamnesis": "PA 150/95 em medidas seriadas.",
+    "hypotheses": ["HAS estágio 1"],
+    "conduct": "Iniciar losartana 50mg/dia. Reavaliar em 30 dias.",
+    "prescriptions": [
+      { "drug": "Losartana", "dose": "50mg", "frequency": "1x/dia", "duration_days": null }
+    ]
+  },
+  {
+    "id": "c-005",
+    "patient_id": "p-200",
+    "date": "2025-03-10T11:00:00Z",
+    "specialty": "Cardiologia",
+    "professional": "Dr. C. Rocha",
+    "reason": "Reavaliação HAS",
+    "anamnesis": "PA 130/85. Sem efeitos adversos.",
+    "hypotheses": ["HAS controlada"],
+    "conduct": "Manter losartana.",
+    "prescriptions": [
+      { "drug": "Losartana", "dose": "50mg", "frequency": "1x/dia", "duration_days": null }
+    ]
+  },
+  {
+    "id": "c-006",
+    "patient_id": "p-200",
+    "date": "2025-07-22T15:00:00Z",
+    "specialty": "Nefrologia",
+    "professional": "Dra. D. Lima",
+    "reason": "Avaliação função renal",
+    "anamnesis": "Creatinina 1,4. TFG estimada 58 mL/min/1.73m².",
+    "hypotheses": ["DRC estágio 3a"],
+    "conduct": "Solicitar EAS, microalbuminúria.",
+    "prescriptions": []
+  },
+  {
+    "id": "c-007",
+    "patient_id": "p-200",
+    "date": "2025-09-05T15:00:00Z",
+    "specialty": "Nefrologia",
+    "professional": "Dra. D. Lima",
+    "reason": "Retorno",
+    "anamnesis": "Microalbuminúria positiva.",
+    "hypotheses": ["DRC estágio 3a com proteinúria"],
+    "conduct": "Adicionar dapagliflozina.",
+    "prescriptions": [
+      { "drug": "Dapagliflozina", "dose": "10mg", "frequency": "1x/dia", "duration_days": null }
+    ]
+  },
+  {
+    "id": "c-008",
+    "patient_id": "p-300",
+    "date": "2025-04-18T08:30:00Z",
+    "specialty": "Pneumologia",
+    "professional": "Dr. E. Souza",
+    "reason": "Tosse persistente",
+    "anamnesis": "Tosse há 4 semanas, sem febre, sem expectoração.",
+    "hypotheses": ["Tosse pós-infecciosa"],
+    "conduct": "Sintomático e reavaliar em 2 semanas.",
+    "prescriptions": [
+      { "drug": "Bromexina", "dose": "8mg", "frequency": "3x/dia", "duration_days": 7 }
+    ]
+  },
+  {
+    "id": "c-009",
+    "patient_id": "p-300",
+    "date": "2025-05-02T08:30:00Z",
+    "specialty": "Pneumologia",
+    "professional": "Dr. E. Souza",
+    "reason": "Reavaliação tosse",
+    "anamnesis": "Melhora parcial, ainda tosse seca à noite.",
+    "hypotheses": ["Hiperreatividade brônquica"],
+    "conduct": "Spray de budesonida-formoterol por 30 dias.",
+    "prescriptions": [
+      { "drug": "Budesonida/Formoterol", "dose": "200/6mcg", "frequency": "2x/dia", "duration_days": 30 }
+    ]
+  },
+  {
+    "id": "c-010",
+    "patient_id": "p-300",
+    "date": "2025-06-15T08:30:00Z",
+    "specialty": "Clínica Geral",
+    "professional": "Dr. A. Silva",
+    "reason": "Check-up anual",
+    "anamnesis": "Assintomático. Aderente a recomendações.",
+    "hypotheses": ["Saúde estável"],
+    "conduct": "Manter rotina; retorno em 12 meses.",
+    "prescriptions": []
+  }
+]
