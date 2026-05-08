@@ -19,8 +19,15 @@ export default defineConfig({
     },
     {
       command:
+        'cd ../mcp-consultations && PORT=3002 bun src/index.ts',
+      url: 'http://localhost:3002/health',
+      reuseExistingServer: !process.env.CI,
+      timeout: 30_000,
+    },
+    {
+      command:
         'cd ../chat && PORT=3000 ' +
-        'MCP_ENDPOINTS=forms=http://localhost:3001/mcp ' +
+        'MCP_ENDPOINTS=forms=http://localhost:3001/mcp,consultations=http://localhost:3002/mcp ' +
         'DATABRICKS_TOKEN=dapi-test ' +
         'DATABRICKS_BASE_URL=https://example.cloud.databricks.com/serving-endpoints ' +
         'MOCK_LLM=1 bun src/index.ts',
