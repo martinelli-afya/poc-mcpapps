@@ -37,21 +37,6 @@
         "zod": "^3.23.0",
       },
     },
-    "apps/server": {
-      "name": "@mcp-forms/server",
-      "version": "0.1.0",
-      "dependencies": {
-        "@mcp-forms/mcp-runtime": "workspace:*",
-        "@mcp-forms/shared": "workspace:*",
-        "@mcp-ui/server": "^5.0.0",
-        "@modelcontextprotocol/ext-apps": "^0.4.0",
-        "@modelcontextprotocol/sdk": "^1.18.0",
-        "elysia": "^1.1.0",
-        "openai": "^4.60.0",
-        "zod": "^3.23.0",
-        "zod-to-json-schema": "^3.25.2",
-      },
-    },
     "apps/web": {
       "name": "@mcp-forms/web",
       "version": "0.1.0",
@@ -210,8 +195,6 @@
     "@mcp-forms/mcp-forms": ["@mcp-forms/mcp-forms@workspace:apps/mcp-forms"],
 
     "@mcp-forms/mcp-runtime": ["@mcp-forms/mcp-runtime@workspace:packages/mcp-runtime"],
-
-    "@mcp-forms/server": ["@mcp-forms/server@workspace:apps/server"],
 
     "@mcp-forms/shared": ["@mcp-forms/shared@workspace:packages/shared"],
 
