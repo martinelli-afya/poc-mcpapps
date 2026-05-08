@@ -1,9 +1,10 @@
 import { Elysia } from 'elysia';
 import { config } from './config.js';
+import { registerRoutes } from './http/routes.js';
 
 const app = new Elysia();
-app.get('/health', () => ({ ok: true, mcps: [] }));
+await registerRoutes(app);
 
 app.listen(config.port, ({ port }) => {
-  console.log(`chat listening on :${port} (orchestrator wired in Task 8)`);
+  console.log(`chat listening on :${port}`);
 });

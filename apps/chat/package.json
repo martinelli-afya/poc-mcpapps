@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@elysiajs/cors": "^1.1.0",
     "@mcp-forms/mcp-runtime": "workspace:*",
     "@mcp-forms/shared": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.18.0",
