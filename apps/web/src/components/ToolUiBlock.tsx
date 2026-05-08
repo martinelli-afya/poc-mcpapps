@@ -10,6 +10,7 @@ interface Props {
   toolName: string;
   toolUseId: string;
   resourceUri: string;
+  mcpUrl: string;
   existingResult?: CkdEpiResult;
   onResult(result: CkdEpiResult): void;
 }
@@ -26,6 +27,7 @@ interface JsonRpcMessage {
 export function ToolUiBlock({
   toolUseId,
   resourceUri,
+  mcpUrl,
   existingResult,
   onResult,
 }: Props) {
@@ -36,7 +38,7 @@ export function ToolUiBlock({
 
   useEffect(() => {
     let active = true;
-    getMcpClient()
+    getMcpClient(mcpUrl)
       .then((client) => client.readResource({ uri: resourceUri }))
       .then((result) => {
         if (!active) return;
@@ -58,7 +60,7 @@ export function ToolUiBlock({
     return () => {
       active = false;
     };
-  }, [resourceUri]);
+  }, [resourceUri, mcpUrl]);
 
   // JSON-RPC bridge: intercepts ext-apps messages from any iframe and routes them
   // to the real MCP server. We reply directly to event.source (the iframe window)
@@ -95,7 +97,7 @@ export function ToolUiBlock({
 
         if (method === 'tools/call') {
           const p = params as { name?: string; arguments?: Record<string, unknown> } | undefined;
-          const client = await getMcpClient();
+          const client = await getMcpClient(mcpUrl);
           const toolResult = await client.callTool({
             name: p?.name ?? '',
             arguments: p?.arguments ?? {},
@@ -137,7 +139,7 @@ export function ToolUiBlock({
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [onResult]);
+  }, [onResult, mcpUrl]);
 
   if (error) {
     return (

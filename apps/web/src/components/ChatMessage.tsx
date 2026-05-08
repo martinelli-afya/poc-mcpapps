@@ -1,6 +1,7 @@
 import type { ChatMessage as ChatMsg } from '../chat/types.js';
 import styles from '../styles/Chat.module.css';
 import { ToolUiBlock } from './ToolUiBlock.js';
+import { env } from '../env.js';
 
 interface Props {
   message: ChatMsg;
@@ -23,6 +24,7 @@ export function ChatMessage({ message, onToolResult }: Props) {
           toolName={message.tool_name}
           toolUseId={message.tool_use_id}
           resourceUri={message.ui_resource_uri}
+          mcpUrl={message.mcp_url ?? env.mcpUrl}
           existingResult={message.tool_result}
           onResult={(r) => onToolResult(message.tool_use_id!, r)}
         />

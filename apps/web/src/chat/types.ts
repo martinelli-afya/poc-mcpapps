@@ -11,6 +11,7 @@ export interface AssistantMessage {
   role: 'assistant';
   content: string;
   ui_resource_uri?: string;
+  mcp_url?: string;
   tool_use_id?: string;
   tool_name?: string;
   /** Resultado do form, quando recebido. */
