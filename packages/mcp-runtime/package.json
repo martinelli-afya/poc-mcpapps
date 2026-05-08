@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@elysiajs/cors": "^1.1.0",
     "@modelcontextprotocol/sdk": "^1.18.0",
     "elysia": "^1.1.0"
   }
