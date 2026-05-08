@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { ckdEpiCalculate } from '../../domain/ckd-epi-calculate.js';
 import { validateCkdEpiInputs } from '@mcp-forms/shared';
 import { CKD_EPI_RESOURCE_URI } from '../resources/ckd-epi-form.js';
-import type { AuditLogger } from '../../audit/logger.js';
+import type { AuditLogger } from '@mcp-forms/mcp-runtime';
 import type { CkdEpiInputs } from '@mcp-forms/shared';
 
 const inputSchema = {

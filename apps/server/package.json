@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@mcp-forms/mcp-runtime": "workspace:*",
     "@mcp-forms/shared": "workspace:*",
     "@mcp-ui/server": "^5.0.0",
     "@modelcontextprotocol/ext-apps": "^0.4.0",

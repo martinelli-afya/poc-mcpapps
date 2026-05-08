@@ -1,8 +1,7 @@
 import { Elysia, t } from 'elysia';
 import type OpenAI from 'openai';
-import { mountMcpRoute } from '../mcp/transport.js';
+import { mountMcpRoute, createAuditLogger } from '@mcp-forms/mcp-runtime';
 import { buildMcpServer } from '../mcp/server.js';
-import { createAuditLogger } from '../audit/logger.js';
 import { createChatHandler } from '../chat/orchestrator.js';
 import { config } from '../config.js';
 

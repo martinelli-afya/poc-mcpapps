@@ -1,2 +1,8 @@
-// Public surface filled in by Tasks 2 and 3.
-export {};
+export {
+  createAuditLogger,
+  type AuditLogger,
+  type AuditEntry,
+  type AuditLoggerOptions,
+} from './audit/logger.js';
+
+export { mountMcpRoute } from './transport.js';

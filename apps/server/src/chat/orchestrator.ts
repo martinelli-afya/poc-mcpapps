@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { config } from '../config.js';
-import type { AuditLogger } from '../audit/logger.js';
+import type { AuditLogger } from '@mcp-forms/mcp-runtime';
 import { buildOpenAiToolsCatalog } from './tools-catalog.js';
 
 const SYSTEM_PROMPT =

@@ -3,7 +3,7 @@ import { Elysia } from 'elysia';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { buildMcpServer } from '../../src/mcp/server.js';
-import { mountMcpRoute } from '../../src/mcp/transport.js';
+import { mountMcpRoute } from '@mcp-forms/mcp-runtime';
 
 const PORT = 3568;
 let listening: ReturnType<Elysia['listen']>;
