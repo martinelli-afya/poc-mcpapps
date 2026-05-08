@@ -10,18 +10,41 @@
         "typescript": "^5.5.0",
       },
     },
-    "apps/server": {
-      "name": "@mcp-forms/server",
+    "apps/chat": {
+      "name": "@mcp-forms/chat",
       "version": "0.1.0",
       "dependencies": {
+        "@elysiajs/cors": "^1.1.0",
+        "@mcp-forms/mcp-runtime": "workspace:*",
         "@mcp-forms/shared": "workspace:*",
-        "@mcp-ui/server": "^5.0.0",
-        "@modelcontextprotocol/ext-apps": "^0.4.0",
         "@modelcontextprotocol/sdk": "^1.18.0",
         "elysia": "^1.1.0",
         "openai": "^4.60.0",
         "zod": "^3.23.0",
         "zod-to-json-schema": "^3.25.2",
+      },
+    },
+    "apps/mcp-consultations": {
+      "name": "@mcp-forms/mcp-consultations",
+      "version": "0.1.0",
+      "dependencies": {
+        "@mcp-forms/mcp-runtime": "workspace:*",
+        "@modelcontextprotocol/sdk": "^1.18.0",
+        "elysia": "^1.1.0",
+        "zod": "^3.23.0",
+      },
+    },
+    "apps/mcp-forms": {
+      "name": "@mcp-forms/mcp-forms",
+      "version": "0.1.0",
+      "dependencies": {
+        "@mcp-forms/mcp-runtime": "workspace:*",
+        "@mcp-forms/shared": "workspace:*",
+        "@mcp-ui/server": "^5.0.0",
+        "@modelcontextprotocol/ext-apps": "^0.4.0",
+        "@modelcontextprotocol/sdk": "^1.18.0",
+        "elysia": "^1.1.0",
+        "zod": "^3.23.0",
       },
     },
     "apps/web": {
@@ -58,6 +81,15 @@
         "@vitejs/plugin-react": "^4.3.0",
         "vite": "^5.4.0",
         "vite-plugin-singlefile": "^2.0.0",
+      },
+    },
+    "packages/mcp-runtime": {
+      "name": "@mcp-forms/mcp-runtime",
+      "version": "0.1.0",
+      "dependencies": {
+        "@elysiajs/cors": "^1.1.0",
+        "@modelcontextprotocol/sdk": "^1.18.0",
+        "elysia": "^1.1.0",
       },
     },
     "packages/shared": {
@@ -105,6 +137,8 @@
     "@babel/types": ["@babel/types@7.29.0", "", { "dependencies": { "@babel/helper-string-parser": "^7.27.1", "@babel/helper-validator-identifier": "^7.28.5" } }, "sha512-LwdZHpScM4Qz8Xw2iKSzS+cfglZzJGvofQICy7W7v4caru4EaAmyUuO6BGrbyQ2mYV11W0U8j5mBhd14dd3B0A=="],
 
     "@borewit/text-codec": ["@borewit/text-codec@0.2.2", "", {}, "sha512-DDaRehssg1aNrH4+2hnj1B7vnUGEjU6OIlyRdkMd0aUdIUvKXrJfXsy8LVtXAy7DRvYVluWbMspsRhz2lcW0mQ=="],
+
+    "@elysiajs/cors": ["@elysiajs/cors@1.4.2", "", { "peerDependencies": { "elysia": ">= 1.4.0" } }, "sha512-FTCcbH35brTLigF1W7BYySRZomgI/dBEMK9BgK9RP9Nez7zmpGh4koL/Yr1BFv8nYz7CfhRvcM8d/c+XnwMaVQ=="],
 
     "@esbuild/aix-ppc64": ["@esbuild/aix-ppc64@0.21.5", "", { "os": "aix", "cpu": "ppc64" }, "sha512-1SDgH6ZSPTlggy1yI6+Dbkiz8xzpHJEVAlF/AM1tHPLsf5STom9rwtjE4hKAF20FfXXNTFqEYXyJNWh1GiZedQ=="],
 
@@ -164,9 +198,15 @@
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
+    "@mcp-forms/chat": ["@mcp-forms/chat@workspace:apps/chat"],
+
     "@mcp-forms/form-ckd-epi": ["@mcp-forms/form-ckd-epi@workspace:packages/forms/ckd-epi"],
 
-    "@mcp-forms/server": ["@mcp-forms/server@workspace:apps/server"],
+    "@mcp-forms/mcp-consultations": ["@mcp-forms/mcp-consultations@workspace:apps/mcp-consultations"],
+
+    "@mcp-forms/mcp-forms": ["@mcp-forms/mcp-forms@workspace:apps/mcp-forms"],
+
+    "@mcp-forms/mcp-runtime": ["@mcp-forms/mcp-runtime@workspace:packages/mcp-runtime"],
 
     "@mcp-forms/shared": ["@mcp-forms/shared@workspace:packages/shared"],
 

@@ -11,7 +11,7 @@ interface FormBuild {
   pkgPath: string;
   /** Filename do output do Vite, dentro de dist/. */
   output: string;
-  /** Path final no servidor (dentro de apps/server/resources/). */
+  /** Path final no servidor (dentro de apps/mcp-forms/resources/). */
   destination: string;
 }
 
@@ -22,7 +22,7 @@ const FORMS: FormBuild[] = [
     name: 'ckd-epi',
     pkgPath: join(ROOT, 'packages/forms/ckd-epi'),
     output: 'index.html',
-    destination: join(ROOT, 'apps/server/resources/ckd-epi.html'),
+    destination: join(ROOT, 'apps/mcp-forms/resources/ckd-epi.html'),
   },
 ];
 
