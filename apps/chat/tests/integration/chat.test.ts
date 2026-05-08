@@ -5,6 +5,7 @@ import { createAuditLogger } from '@mcp-forms/mcp-runtime';
 
 const PORT = 13901;
 let formsProc: Bun.Subprocess | null = null;
+let aggregator: McpAggregator;
 
 beforeAll(async () => {
   formsProc = Bun.spawn(['bun', 'src/index.ts'], {
@@ -16,27 +17,26 @@ beforeAll(async () => {
   for (let i = 0; i < 50; i++) {
     try {
       const r = await fetch(`http://localhost:${PORT}/health`);
-      if (r.ok) return;
+      if (r.ok) break;
     } catch { /* retry */ }
     await Bun.sleep(100);
   }
-  throw new Error('mcp-forms subprocess did not come up');
+  aggregator = new McpAggregator([
+    { namespace: 'forms', url: `http://localhost:${PORT}/mcp` },
+  ]);
+  await aggregator.start();
+  process.env.MOCK_LLM = '1';
 });
 
 afterAll(() => formsProc?.kill());
 
 describe('chat orchestrator (integration with mcp-forms)', () => {
   test('UI tool returns ui_resource_uri and mcp_url', async () => {
-    process.env.MOCK_LLM = '1';
-    const aggregator = new McpAggregator([
-      { namespace: 'forms', url: `http://localhost:${PORT}/mcp` },
-    ]);
-    await aggregator.start();
     const audit = createAuditLogger({ filePath: '/tmp/chat-test-ui.ndjson' });
     const handle = createChatHandler({ aggregator, audit });
 
     const r = await handle({
-      messages: [{ id: 'u1', role: 'user', content: 'calcular CKD-EPI' } as never],
+      messages: [{ role: 'user', content: 'calcular CKD-EPI' }],
     });
 
     expect(r.assistant_message.ui_resource_uri).toBe('ui://forms/ckd-epi/v1');
@@ -46,11 +46,6 @@ describe('chat orchestrator (integration with mcp-forms)', () => {
   });
 
   test('round-trip: tool result replays back into the LLM as text', async () => {
-    process.env.MOCK_LLM = '1';
-    const aggregator = new McpAggregator([
-      { namespace: 'forms', url: `http://localhost:${PORT}/mcp` },
-    ]);
-    await aggregator.start();
     const audit = createAuditLogger({ filePath: '/tmp/chat-test-rt.ndjson' });
     const handle = createChatHandler({ aggregator, audit });
 
