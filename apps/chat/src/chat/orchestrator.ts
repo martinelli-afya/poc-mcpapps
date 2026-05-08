@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { config } from '../config.js';
 import type { AuditLogger } from '@mcp-forms/mcp-runtime';
+import { config } from '../config.js';
+import type { McpAggregator } from '../mcp/aggregator.js';
 import { buildOpenAiToolsCatalog } from './tools-catalog.js';
 
 const SYSTEM_PROMPT =
@@ -11,8 +11,10 @@ const SYSTEM_PROMPT =
   'Nunca peça os valores em texto: o sistema renderiza automaticamente um ' +
   'formulário interativo quando você invoca a tool, e é nesse formulário que ' +
   'o usuário preenche os dados. Chamar a tool com argumentos vazios ({}) é o ' +
-  'comportamento correto e esperado nessa situação. Em outras conversas, ' +
-  'responda em português, conciso, sem auto-apresentação.';
+  'comportamento correto e esperado nessa situação. Quando o usuário pedir ' +
+  'informações sobre consultas/atendimentos, invoque a tool de consulta ' +
+  'correspondente diretamente. Em outras conversas, responda em português, ' +
+  'conciso, sem auto-apresentação.';
 
 export interface ChatRequestMessage {
   role: 'user' | 'assistant';
@@ -36,6 +38,7 @@ export interface ChatAssistantMessage {
   role: 'assistant';
   content: string;
   ui_resource_uri?: string;
+  mcp_url?: string;
   tool_use_id?: string;
   tool_name?: string;
 }
@@ -44,7 +47,6 @@ export interface ChatResponseBody {
   assistant_message: ChatAssistantMessage;
 }
 
-/** OpenAI Chat Completions message (subset usado pelo orchestrator). */
 type OpenAiMessage =
   | { role: 'system' | 'user'; content: string }
   | {
@@ -77,7 +79,6 @@ function buildApiMessages(
           },
         ],
       });
-
       const tr = toolResults.find((r) => r.tool_use_id === m.tool_use_id);
       if (tr) {
         out.push({
@@ -94,76 +95,167 @@ function buildApiMessages(
   return out;
 }
 
-export function createChatHandler(deps: {
-  mcp: McpServer;
+export interface ChatHandlerDeps {
+  aggregator: McpAggregator;
   audit: AuditLogger;
   openai?: OpenAI;
-}) {
+}
+
+export function createChatHandler(deps: ChatHandlerDeps) {
   const useMock = process.env.MOCK_LLM === '1';
-  const mockClient = useMock ? buildMockOpenAI() : undefined;
   const client =
-    mockClient ??
+    (useMock ? buildMockOpenAI() : undefined) ??
     deps.openai ??
     new OpenAI({
       apiKey: config.databricksToken,
       baseURL: config.databricksBaseUrl,
     });
 
-  return async function handleChat(body: ChatRequestBody): Promise<ChatResponseBody> {
-    const catalog = await buildOpenAiToolsCatalog(deps.mcp);
+  return async function handleChat(
+    body: ChatRequestBody,
+  ): Promise<ChatResponseBody> {
+    const tools = deps.aggregator.getTools();
+    const catalog = buildOpenAiToolsCatalog(tools);
     const apiTools = catalog.map(({ type, function: fn }) => ({ type, function: fn }));
-    const uiByName = new Map(
-      catalog
-        .filter((t) => t._ui_resource_uri)
-        .map((t) => [t.function.name, t._ui_resource_uri!]),
+    const meta = new Map(
+      catalog.map((t) => [
+        t.function.name,
+        { uiResourceUri: t._ui_resource_uri, mcpUrl: t._mcp_url },
+      ]),
     );
 
     const apiMessages = buildApiMessages(body.messages, body.tool_results ?? []);
 
-    const resp = await client.chat.completions.create({
-      model: config.databricksModel,
-      max_tokens: 1024,
-      tools: apiTools,
-      messages: apiMessages as Parameters<typeof client.chat.completions.create>[0]['messages'],
-    });
+    let assistant: ChatAssistantMessage = { role: 'assistant', content: '' };
+    let loops = 0;
 
-    const choice = resp.choices[0];
-    const message = choice?.message;
-    const textOut = message?.content ?? '';
+    while (loops < config.maxToolCallsPerTurn) {
+      loops++;
+      const resp = await client.chat.completions.create({
+        model: config.databricksModel,
+        max_tokens: 1024,
+        tools: apiTools,
+        messages: apiMessages as Parameters<
+          typeof client.chat.completions.create
+        >[0]['messages'],
+      });
 
-    let uiResourceUri: string | undefined;
-    let toolUseId: string | undefined;
-    let toolName: string | undefined;
-    for (const call of message?.tool_calls ?? []) {
-      if (call.type !== 'function') continue;
-      const ui = uiByName.get(call.function.name);
-      if (ui) {
-        uiResourceUri = ui;
-        toolUseId = call.id;
-        toolName = call.function.name;
-        break;
+      const choice = resp.choices[0];
+      const message = choice?.message;
+
+      // No tool calls → final assistant text.
+      if (!message?.tool_calls || message.tool_calls.length === 0) {
+        assistant = {
+          role: 'assistant',
+          content: (message?.content ?? '').trim(),
+        };
+        await deps.audit.write({
+          kind: 'chat_turn',
+          loops,
+          finish_reason: choice?.finish_reason,
+          assistant,
+          usage: resp.usage,
+        });
+        return { assistant_message: assistant };
       }
+
+      const call = message.tool_calls[0]!;
+      if (call.type !== 'function') break;
+
+      const m = meta.get(call.function.name);
+
+      // UI tool — return metadata to web; caller will continue the turn after
+      // the form submits.
+      if (m?.uiResourceUri) {
+        assistant = {
+          role: 'assistant',
+          content:
+            (message.content ?? '').trim() || 'Abrindo formulário…',
+          ui_resource_uri: m.uiResourceUri,
+          mcp_url: m.mcpUrl,
+          tool_use_id: call.id,
+          tool_name: call.function.name,
+        };
+        await deps.audit.write({
+          kind: 'chat_turn',
+          loops,
+          finish_reason: 'ui_tool',
+          assistant,
+          usage: resp.usage,
+        });
+        return { assistant_message: assistant };
+      }
+
+      // Server-side tool — call MCP with 10s timeout, inject role:tool, loop.
+      let toolContent: string;
+      try {
+        const result = await Promise.race([
+          deps.aggregator.callTool(
+            call.function.name,
+            parseToolArgs(call.function.arguments),
+          ),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('tool_timeout')), 10_000),
+          ),
+        ]);
+        toolContent = JSON.stringify(result);
+      } catch (err) {
+        toolContent = JSON.stringify({
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+
+      apiMessages.push({
+        role: 'assistant',
+        content: message.content ?? null,
+        tool_calls: [
+          {
+            id: call.id,
+            type: 'function',
+            function: {
+              name: call.function.name,
+              arguments: call.function.arguments,
+            },
+          },
+        ],
+      });
+      apiMessages.push({
+        role: 'tool',
+        tool_call_id: call.id,
+        content: toolContent,
+      });
+
+      await deps.audit.write({
+        kind: 'tool_call',
+        tool: call.function.name,
+        loop: loops,
+      });
     }
 
-    const assistant: ChatAssistantMessage = {
+    // Hit MAX_TOOL_CALLS_PER_TURN.
+    assistant = {
       role: 'assistant',
-      content: (textOut ?? '').trim() || (uiResourceUri ? 'Abrindo formulário…' : ''),
-      ...(uiResourceUri && { ui_resource_uri: uiResourceUri }),
-      ...(toolUseId && { tool_use_id: toolUseId }),
-      ...(toolName && { tool_name: toolName }),
+      content:
+        'Não consegui completar o pedido nesta interação. Tente reformular.',
     };
-
     await deps.audit.write({
       kind: 'chat_turn',
-      user_messages: body.messages.length,
-      tool_results_replayed: body.tool_results?.length ?? 0,
+      loops,
+      finish_reason: 'aggregator_loop_limit',
       assistant,
-      finish_reason: choice?.finish_reason,
-      usage: resp.usage,
     });
-
     return { assistant_message: assistant };
   };
+}
+
+function parseToolArgs(raw: string): Record<string, unknown> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
 }
 
 function buildMockOpenAI(): OpenAI {
@@ -176,10 +268,12 @@ function buildMockOpenAI(): OpenAI {
             last && (last.role === 'user' || last.role === 'system')
               ? (last.content as string)
               : '';
-
           const hasToolMessage = args.messages.some((m) => m.role === 'tool');
 
-          if (!hasToolMessage && /ckd-?epi|tfg|egfr|cl[ae]arance|fun[cç][aã]o renal/i.test(lastText)) {
+          if (
+            !hasToolMessage &&
+            /ckd-?epi|tfg|egfr|cl[ae]arance|fun[cç][aã]o renal/i.test(lastText)
+          ) {
             return {
               id: 'mock_chatcmpl_1',
               object: 'chat.completion',
@@ -196,7 +290,10 @@ function buildMockOpenAI(): OpenAI {
                       {
                         id: `tu_${Date.now()}`,
                         type: 'function',
-                        function: { name: 'calculate_ckd_epi', arguments: '{}' },
+                        function: {
+                          name: 'forms__calculate_ckd_epi',
+                          arguments: '{}',
+                        },
                       },
                     ],
                   },
@@ -213,9 +310,11 @@ function buildMockOpenAI(): OpenAI {
           if (toolMsg?.content) {
             try {
               const parsed = JSON.parse(toolMsg.content);
-              summary = `Resultado: TFG ${parsed.egfr_rounded} mL/min/1.73m² (estágio ${parsed.stage}, ${parsed.description}).`;
+              if (parsed.egfr_rounded != null) {
+                summary = `Resultado: TFG ${parsed.egfr_rounded} mL/min/1.73m² (estágio ${parsed.stage}, ${parsed.description}).`;
+              }
             } catch {
-              summary = 'Resultado registrado.';
+              /* fall through */
             }
           }
           return {
