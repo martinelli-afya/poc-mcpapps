@@ -24,6 +24,16 @@
         "zod-to-json-schema": "^3.25.2",
       },
     },
+    "apps/mcp-consultations": {
+      "name": "@mcp-forms/mcp-consultations",
+      "version": "0.1.0",
+      "dependencies": {
+        "@mcp-forms/mcp-runtime": "workspace:*",
+        "@modelcontextprotocol/sdk": "^1.18.0",
+        "elysia": "^1.1.0",
+        "zod": "^3.23.0",
+      },
+    },
     "apps/mcp-forms": {
       "name": "@mcp-forms/mcp-forms",
       "version": "0.1.0",
@@ -191,6 +201,8 @@
     "@mcp-forms/chat": ["@mcp-forms/chat@workspace:apps/chat"],
 
     "@mcp-forms/form-ckd-epi": ["@mcp-forms/form-ckd-epi@workspace:packages/forms/ckd-epi"],
+
+    "@mcp-forms/mcp-consultations": ["@mcp-forms/mcp-consultations@workspace:apps/mcp-consultations"],
 
     "@mcp-forms/mcp-forms": ["@mcp-forms/mcp-forms@workspace:apps/mcp-forms"],
 

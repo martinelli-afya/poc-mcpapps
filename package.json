@@ -9,7 +9,7 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "concurrently --kill-others-on-fail --names mcp-forms,chat,web --prefix-colors cyan,yellow,magenta 'bun --cwd apps/mcp-forms run dev' 'bun --cwd apps/chat run dev' 'bun --cwd apps/web run dev'",
+    "dev": "concurrently --kill-others-on-fail --names mcp-forms,mcp-consultations,chat,web --prefix-colors cyan,green,yellow,magenta 'cd apps/mcp-forms && bun run dev' 'cd apps/mcp-consultations && bun run dev' 'cd apps/chat && bun run dev' 'cd apps/web && bun run dev'",
     "dev:form:ckd-epi": "bun --filter '@mcp-forms/form-ckd-epi' dev",
     "build:forms": "bun scripts/build-forms.ts",
     "test": "bun --filter '*' test",
