@@ -10,6 +10,19 @@
         "typescript": "^5.5.0",
       },
     },
+    "apps/mcp-forms": {
+      "name": "@mcp-forms/mcp-forms",
+      "version": "0.1.0",
+      "dependencies": {
+        "@mcp-forms/mcp-runtime": "workspace:*",
+        "@mcp-forms/shared": "workspace:*",
+        "@mcp-ui/server": "^5.0.0",
+        "@modelcontextprotocol/ext-apps": "^0.4.0",
+        "@modelcontextprotocol/sdk": "^1.18.0",
+        "elysia": "^1.1.0",
+        "zod": "^3.23.0",
+      },
+    },
     "apps/server": {
       "name": "@mcp-forms/server",
       "version": "0.1.0",
@@ -177,6 +190,8 @@
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
     "@mcp-forms/form-ckd-epi": ["@mcp-forms/form-ckd-epi@workspace:packages/forms/ckd-epi"],
+
+    "@mcp-forms/mcp-forms": ["@mcp-forms/mcp-forms@workspace:apps/mcp-forms"],
 
     "@mcp-forms/mcp-runtime": ["@mcp-forms/mcp-runtime@workspace:packages/mcp-runtime"],
 
