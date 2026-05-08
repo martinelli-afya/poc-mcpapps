@@ -60,6 +60,14 @@
         "vite-plugin-singlefile": "^2.0.0",
       },
     },
+    "packages/mcp-runtime": {
+      "name": "@mcp-forms/mcp-runtime",
+      "version": "0.1.0",
+      "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.18.0",
+        "elysia": "^1.1.0",
+      },
+    },
     "packages/shared": {
       "name": "@mcp-forms/shared",
       "version": "0.1.0",
@@ -165,6 +173,8 @@
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
     "@mcp-forms/form-ckd-epi": ["@mcp-forms/form-ckd-epi@workspace:packages/forms/ckd-epi"],
+
+    "@mcp-forms/mcp-runtime": ["@mcp-forms/mcp-runtime@workspace:packages/mcp-runtime"],
 
     "@mcp-forms/server": ["@mcp-forms/server@workspace:apps/server"],
 
