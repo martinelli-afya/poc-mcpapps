@@ -9,6 +9,7 @@ export interface ChatApiResponse {
     mcp_url?: string;
     tool_use_id?: string;
     tool_name?: string;
+    prefill?: Record<string, unknown>;
   };
 }
 

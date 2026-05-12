@@ -77,3 +77,77 @@ describe('chat orchestrator (integration with mcp-forms)', () => {
     expect(r.assistant_message.content).toContain('78');
   });
 });
+
+describe('chat orchestrator prefill (integration with mcp-forms)', () => {
+  test('LLM extrai args completos → prefill no assistant_message', async () => {
+    const audit = createAuditLogger({ filePath: '/tmp/chat-test-prefill.ndjson' });
+    const handle = createChatHandler({ aggregator, audit });
+
+    const r = await handle({
+      messages: [
+        {
+          role: 'user',
+          content:
+            'calcule CKD-EPI dessa paciente, mulher, 58 anos, creatinina 1.4 mg/dL',
+        },
+      ],
+    });
+
+    expect(r.assistant_message.ui_resource_uri).toBe('ui://forms/ckd-epi/v1');
+    expect(r.assistant_message.prefill).toEqual({
+      creatinine: 1.4,
+      creatinine_unit: 'mg/dL',
+      age: 58,
+      sex: 'F',
+    });
+  });
+
+  test('LLM extrai parcial (idade/sexo) → prefill parcial', async () => {
+    const audit = createAuditLogger({ filePath: '/tmp/chat-test-prefill-partial.ndjson' });
+    const handle = createChatHandler({ aggregator, audit });
+
+    const r = await handle({
+      messages: [
+        {
+          role: 'user',
+          content: 'calcule CKD-EPI para mulher de 58 anos',
+        },
+      ],
+    });
+
+    expect(r.assistant_message.prefill).toEqual({ age: 58, sex: 'F' });
+  });
+
+  test('LLM extrai creatinine fora de faixa → campo descartado', async () => {
+    const audit = createAuditLogger({ filePath: '/tmp/chat-test-prefill-dropped.ndjson' });
+    const handle = createChatHandler({ aggregator, audit });
+
+    const r = await handle({
+      messages: [
+        {
+          role: 'user',
+          content:
+            'calcule CKD-EPI: mulher, 58 anos, creatinina 99 mg/dL',
+        },
+      ],
+    });
+
+    expect(r.assistant_message.prefill).toEqual({
+      creatinine_unit: 'mg/dL',
+      age: 58,
+      sex: 'F',
+    });
+  });
+
+  test('LLM não extrai nada → sem prefill (regressão)', async () => {
+    const audit = createAuditLogger({ filePath: '/tmp/chat-test-prefill-none.ndjson' });
+    const handle = createChatHandler({ aggregator, audit });
+
+    const r = await handle({
+      messages: [{ role: 'user', content: 'calcular CKD-EPI' }],
+    });
+
+    expect(r.assistant_message.ui_resource_uri).toBe('ui://forms/ckd-epi/v1');
+    expect(r.assistant_message.prefill).toBeUndefined();
+  });
+});

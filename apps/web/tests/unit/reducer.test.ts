@@ -117,4 +117,24 @@ describe('chatReducer', () => {
     });
     expect(s.pendingToolResults).toEqual({});
   });
+
+  test('request/success preserva prefill da assistant message', () => {
+    const s = chatReducer(
+      { ...initialChatState, isWaiting: true },
+      {
+        type: 'request/success',
+        assistant: {
+          id: 'a1',
+          role: 'assistant',
+          content: 'Abrindo formulário…',
+          ui_resource_uri: 'ui://forms/ckd-epi/v1',
+          tool_use_id: 'tu_1',
+          tool_name: 'forms__calculate_ckd_epi',
+          prefill: { age: 58, sex: 'F' },
+        },
+      },
+    );
+    const msg = s.messages[0] as Extract<typeof s.messages[number], { role: 'assistant' }>;
+    expect(msg.prefill).toEqual({ age: 58, sex: 'F' });
+  });
 });

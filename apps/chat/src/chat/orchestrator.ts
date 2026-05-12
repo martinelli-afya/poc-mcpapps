@@ -3,18 +3,22 @@ import type { AuditLogger } from '@mcp-forms/mcp-runtime';
 import { config } from '../config.js';
 import type { McpAggregator } from '../mcp/aggregator.js';
 import { buildOpenAiToolsCatalog } from './tools-catalog.js';
+import { sanitizePrefill } from './prefill-sanitizers.js';
 
 const SYSTEM_PROMPT =
   'Você é um assistente clínico. Quando o usuário pedir um cálculo clínico ' +
   '(CKD-EPI, TFG, eGFR, clearance, função renal), você DEVE invocar a tool ' +
-  'correspondente IMEDIATAMENTE — mesmo que ainda não tenha os valores. ' +
+  'correspondente IMEDIATAMENTE — mesmo que ainda não tenha todos os valores. ' +
   'Nunca peça os valores em texto: o sistema renderiza automaticamente um ' +
-  'formulário interativo quando você invoca a tool, e é nesse formulário que ' +
-  'o usuário preenche os dados. Chamar a tool com argumentos vazios ({}) é o ' +
-  'comportamento correto e esperado nessa situação. Quando o usuário pedir ' +
-  'informações sobre consultas/atendimentos, invoque a tool de consulta ' +
-  'correspondente diretamente. Em outras conversas, responda em português, ' +
-  'conciso, sem auto-apresentação.';
+  'formulário interativo quando você invoca a tool. Ao invocar uma tool de ' +
+  'formulário, extraia do prompt do usuário todos os valores que conseguir ' +
+  'identificar com confiança e passe-os como arguments — o formulário aceita ' +
+  'pré-preenchimento parcial e o usuário pode complementar/corrigir. Omita ' +
+  'campos sobre os quais você tem dúvida: nunca invente valores. Se nenhum ' +
+  'valor for identificável, chame a tool com {} — também é correto. ' +
+  'Quando o usuário pedir informações sobre consultas/atendimentos, invoque a ' +
+  'tool de consulta correspondente diretamente. Em outras conversas, responda ' +
+  'em português, conciso, sem auto-apresentação.';
 
 export interface ChatRequestMessage {
   role: 'user' | 'assistant';
@@ -41,6 +45,8 @@ export interface ChatAssistantMessage {
   mcp_url?: string;
   tool_use_id?: string;
   tool_name?: string;
+  /** Valores extraídos do prompt e saneados, para o form abrir pré-preenchido. */
+  prefill?: Record<string, unknown>;
 }
 
 export interface ChatResponseBody {
@@ -167,6 +173,37 @@ export function createChatHandler(deps: ChatHandlerDeps) {
       // UI tool — return metadata to web; caller will continue the turn after
       // the form submits.
       if (m?.uiResourceUri) {
+        const raw = parseToolArgs(call.function.arguments);
+        let prefill: Record<string, unknown> | undefined;
+        if (Object.keys(raw).length > 0) {
+          try {
+            const sanitized = sanitizePrefill(call.function.name, raw);
+            if (sanitized && Object.keys(sanitized).length > 0) {
+              prefill = sanitized;
+              const droppedFields = Object.keys(raw).filter(
+                (k) => !(k in sanitized),
+              );
+              await deps.audit.write({
+                kind: 'prefill_applied',
+                tool: call.function.name,
+                tool_use_id: call.id,
+                raw,
+                sanitized,
+                dropped_fields: droppedFields,
+              });
+            }
+          } catch (err) {
+            await deps.audit.write({
+              kind: 'prefill_sanitize_failed',
+              tool: call.function.name,
+              tool_use_id: call.id,
+              raw,
+              error: err instanceof Error ? err.message : String(err),
+            });
+            prefill = undefined;
+          }
+        }
+
         assistant = {
           role: 'assistant',
           content:
@@ -175,6 +212,7 @@ export function createChatHandler(deps: ChatHandlerDeps) {
           mcp_url: m.mcpUrl,
           tool_use_id: call.id,
           tool_name: call.function.name,
+          ...(prefill && { prefill }),
         };
         await deps.audit.write({
           kind: 'chat_turn',
@@ -274,6 +312,28 @@ function buildMockOpenAI(): OpenAI {
             !hasToolMessage &&
             /ckd-?epi|tfg|egfr|cl[ae]arance|fun[cç][aã]o renal/i.test(lastText)
           ) {
+            const args: Record<string, unknown> = {};
+            // creatinina X[.,]Y mg/dL ou umol/L
+            const creat = lastText.match(
+              /creatinina[^\d-]*([0-9]+(?:[.,][0-9]+)?)\s*(mg\/dl|umol\/l|μmol\/l)?/i,
+            );
+            if (creat) {
+              args.creatinine = Number(creat[1]!.replace(',', '.'));
+              const unitRaw = (creat[2] ?? 'mg/dL').toLowerCase();
+              args.creatinine_unit =
+                unitRaw.startsWith('umol') || unitRaw.startsWith('μmol')
+                  ? 'umol/L'
+                  : 'mg/dL';
+            }
+            // idade: "58 anos" ou "idade 58"
+            const age = lastText.match(/(?:idade[^\d]*|\b)(\d{1,3})\s*anos?/i);
+            if (age) args.age = Number(age[1]);
+            // sexo
+            if (/\b(?:mulher|feminin[ao]|paciente do sexo feminino)\b/i.test(lastText))
+              args.sex = 'F';
+            else if (/\b(?:homem|masculin[ao]|paciente do sexo masculino)\b/i.test(lastText))
+              args.sex = 'M';
+
             return {
               id: 'mock_chatcmpl_1',
               object: 'chat.completion',
@@ -292,7 +352,7 @@ function buildMockOpenAI(): OpenAI {
                         type: 'function',
                         function: {
                           name: 'forms__calculate_ckd_epi',
-                          arguments: '{}',
+                          arguments: JSON.stringify(args),
                         },
                       },
                     ],

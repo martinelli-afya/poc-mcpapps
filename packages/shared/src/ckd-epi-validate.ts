@@ -2,6 +2,7 @@ import type {
   CkdEpiInputs,
   CkdEpiValidationError,
   CkdEpiSex,
+  CreatinineUnit,
 } from './types.js';
 
 const UMOL_L_TO_MG_DL = 1 / 88.4;
@@ -68,4 +69,51 @@ export function validateCkdEpiInputs(
   }
 
   return errs;
+}
+
+export function validateCkdEpiInputsPartial(
+  input: Partial<CkdEpiInputs>,
+): Partial<CkdEpiInputs> {
+  const out: Partial<CkdEpiInputs> = {};
+
+  const unitOk =
+    typeof input.creatinine_unit === 'string' &&
+    VALID_UNITS.includes(input.creatinine_unit);
+
+  if (unitOk) {
+    out.creatinine_unit = input.creatinine_unit as CreatinineUnit;
+  }
+
+  if (
+    typeof input.creatinine === 'number' &&
+    Number.isFinite(input.creatinine) &&
+    unitOk
+  ) {
+    const mgDl =
+      input.creatinine_unit === 'mg/dL'
+        ? input.creatinine
+        : input.creatinine * UMOL_L_TO_MG_DL;
+    if (mgDl >= CREAT_MG_DL_MIN && mgDl <= CREAT_MG_DL_MAX) {
+      out.creatinine = input.creatinine;
+    }
+  }
+
+  if (
+    typeof input.age === 'number' &&
+    Number.isFinite(input.age) &&
+    Number.isInteger(input.age) &&
+    input.age >= AGE_MIN &&
+    input.age <= AGE_MAX
+  ) {
+    out.age = input.age;
+  }
+
+  if (
+    typeof input.sex === 'string' &&
+    VALID_SEX.includes(input.sex as CkdEpiSex)
+  ) {
+    out.sex = input.sex as CkdEpiSex;
+  }
+
+  return out;
 }
