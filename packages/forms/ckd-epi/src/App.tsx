@@ -17,6 +17,32 @@ export function App() {
   const [state, setState] = useState<State>({ kind: 'connecting' });
   const [handle, setHandle] = useState<McpAppHandle | null>(null);
   const [serverError, setServerError] = useState<string | undefined>();
+  const [prefill, setPrefill] = useState<Partial<CkdEpiInputs> | undefined>();
+
+  useEffect(() => {
+    function handler(e: MessageEvent) {
+      const data = e.data as
+        | { type?: string; payload?: { renderData?: Record<string, unknown> } }
+        | null;
+      if (data?.type === 'ui-lifecycle-iframe-render-data') {
+        const renderData = data.payload?.renderData ?? {};
+        if (
+          'prefill' in renderData &&
+          renderData.prefill &&
+          typeof renderData.prefill === 'object'
+        ) {
+          setPrefill(renderData.prefill as Partial<CkdEpiInputs>);
+        }
+      }
+    }
+    window.addEventListener('message', handler);
+    // Ask the host explicitly in case its initial post already fired before we attached.
+    window.parent.postMessage(
+      { type: 'ui-request-render-data', messageId: 'req-prefill-1' },
+      '*',
+    );
+    return () => window.removeEventListener('message', handler);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -62,6 +88,7 @@ export function App() {
       )}
       {(state.kind === 'ready' || state.kind === 'submitting') && (
         <CkdEpiForm
+          initial={prefill}
           isSubmitting={state.kind === 'submitting'}
           serverError={serverError}
           onSubmit={handleSubmit}
