@@ -26,6 +26,7 @@ export function ChatMessage({ message, onToolResult }: Props) {
           resourceUri={message.ui_resource_uri}
           mcpUrl={message.mcp_url ?? env.mcpUrl}
           existingResult={message.tool_result}
+          prefill={message.prefill}
           onResult={(r) => onToolResult(message.tool_use_id!, r)}
         />
       )}

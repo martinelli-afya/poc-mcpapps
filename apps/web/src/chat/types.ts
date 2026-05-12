@@ -16,6 +16,7 @@ export interface AssistantMessage {
   tool_name?: string;
   /** Resultado do form, quando recebido. */
   tool_result?: CkdEpiResult;
+  prefill?: Record<string, unknown>;
 }
 
 export type ChatMessage = UserMessage | AssistantMessage;
