@@ -296,9 +296,9 @@ function buildMockOpenAI(): OpenAI {
             const age = lastText.match(/(?:idade[^\d]*|\b)(\d{1,3})\s*anos?/i);
             if (age) args.age = Number(age[1]);
             // sexo
-            if (/\bmulher|feminin[ao]|paciente do sexo feminino\b/i.test(lastText))
+            if (/\b(?:mulher|feminin[ao]|paciente do sexo feminino)\b/i.test(lastText))
               args.sex = 'F';
-            else if (/\bhomem|masculin[ao]|paciente do sexo masculino\b/i.test(lastText))
+            else if (/\b(?:homem|masculin[ao]|paciente do sexo masculino)\b/i.test(lastText))
               args.sex = 'M';
 
             return {
