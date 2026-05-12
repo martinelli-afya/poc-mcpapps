@@ -3,6 +3,7 @@ import type { AuditLogger } from '@mcp-forms/mcp-runtime';
 import { config } from '../config.js';
 import type { McpAggregator } from '../mcp/aggregator.js';
 import { buildOpenAiToolsCatalog } from './tools-catalog.js';
+import { sanitizePrefill } from './prefill-sanitizers.js';
 
 const SYSTEM_PROMPT =
   'Você é um assistente clínico. Quando o usuário pedir um cálculo clínico ' +
@@ -172,6 +173,35 @@ export function createChatHandler(deps: ChatHandlerDeps) {
       // UI tool — return metadata to web; caller will continue the turn after
       // the form submits.
       if (m?.uiResourceUri) {
+        const raw = parseToolArgs(call.function.arguments);
+        let prefill: Record<string, unknown> | undefined;
+        if (Object.keys(raw).length > 0) {
+          try {
+            const sanitized = sanitizePrefill(call.function.name, raw);
+            if (sanitized && Object.keys(sanitized).length > 0) {
+              prefill = sanitized;
+              const droppedFields = Object.keys(raw).filter(
+                (k) => !(k in sanitized),
+              );
+              await deps.audit.write({
+                kind: 'prefill_applied',
+                tool: call.function.name,
+                raw,
+                sanitized,
+                dropped_fields: droppedFields,
+              });
+            }
+          } catch (err) {
+            await deps.audit.write({
+              kind: 'prefill_sanitize_failed',
+              tool: call.function.name,
+              raw,
+              error: err instanceof Error ? err.message : String(err),
+            });
+            prefill = undefined;
+          }
+        }
+
         assistant = {
           role: 'assistant',
           content:
@@ -180,6 +210,7 @@ export function createChatHandler(deps: ChatHandlerDeps) {
           mcp_url: m.mcpUrl,
           tool_use_id: call.id,
           tool_name: call.function.name,
+          ...(prefill && { prefill }),
         };
         await deps.audit.write({
           kind: 'chat_turn',
