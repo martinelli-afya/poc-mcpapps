@@ -12,6 +12,7 @@ interface Props {
   resourceUri: string;
   mcpUrl: string;
   existingResult?: CkdEpiResult;
+  prefill?: Record<string, unknown>;
   onResult(result: CkdEpiResult): void;
 }
 
@@ -29,6 +30,7 @@ export function ToolUiBlock({
   resourceUri,
   mcpUrl,
   existingResult,
+  prefill,
   onResult,
 }: Props) {
   const [resource, setResource] = useState<
@@ -159,6 +161,12 @@ export function ToolUiBlock({
 
   const proxyUrl = new URL(env.sandboxUrl, window.location.origin).toString();
 
+  const renderData: Record<string, unknown> | undefined = existingResult
+    ? { structuredContent: existingResult }
+    : prefill
+      ? { prefill }
+      : undefined;
+
   return (
     <div
       data-testid="ui-block"
@@ -170,9 +178,7 @@ export function ToolUiBlock({
         htmlProps={{
           proxy: proxyUrl,
           style: { width: '100%', height: '520px', border: 'none' },
-          iframeRenderData: existingResult
-            ? { structuredContent: existingResult }
-            : undefined,
+          iframeRenderData: renderData,
           sandboxPermissions: 'allow-forms',
         }}
       />
