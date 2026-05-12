@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { validateCkdEpiInputs } from '../src/ckd-epi-validate.js';
+import { validateCkdEpiInputs, validateCkdEpiInputsPartial } from '../src/ckd-epi-validate.js';
 
 describe('validateCkdEpiInputs', () => {
   test('input válido retorna sem erros', () => {
@@ -83,5 +83,89 @@ describe('validateCkdEpiInputs', () => {
       sex: 'M',
     });
     expect(errs.some((e) => e.field === 'creatinine' && e.code === 'not_a_number')).toBe(true);
+  });
+});
+
+describe('validateCkdEpiInputsPartial', () => {
+  test('todos os campos válidos → retorna o mesmo conjunto', () => {
+    const out = validateCkdEpiInputsPartial({
+      creatinine: 1.4,
+      creatinine_unit: 'mg/dL',
+      age: 58,
+      sex: 'F',
+    });
+    expect(out).toEqual({
+      creatinine: 1.4,
+      creatinine_unit: 'mg/dL',
+      age: 58,
+      sex: 'F',
+    });
+  });
+
+  test('subset válido → mantém só o que veio', () => {
+    const out = validateCkdEpiInputsPartial({ age: 58, sex: 'F' });
+    expect(out).toEqual({ age: 58, sex: 'F' });
+  });
+
+  test('creatinine fora de faixa → descartada, resto preservado', () => {
+    const out = validateCkdEpiInputsPartial({
+      creatinine: 50,
+      creatinine_unit: 'mg/dL',
+      age: 58,
+      sex: 'F',
+    });
+    expect(out).toEqual({
+      creatinine_unit: 'mg/dL',
+      age: 58,
+      sex: 'F',
+    });
+  });
+
+  test('creatinine sem unidade válida → ambos descartados', () => {
+    const out = validateCkdEpiInputsPartial({
+      creatinine: 1.4,
+      creatinine_unit: 'kg' as 'mg/dL',
+    });
+    expect(out).toEqual({});
+  });
+
+  test('idade < 18 → descartada', () => {
+    const out = validateCkdEpiInputsPartial({ age: 5, sex: 'F' });
+    expect(out).toEqual({ sex: 'F' });
+  });
+
+  test('sex inválido → descartado', () => {
+    const out = validateCkdEpiInputsPartial({ age: 58, sex: 'X' as 'M' });
+    expect(out).toEqual({ age: 58 });
+  });
+
+  test('input vazio → {}', () => {
+    expect(validateCkdEpiInputsPartial({})).toEqual({});
+  });
+
+  test('chaves desconhecidas → ignoradas silenciosamente', () => {
+    const out = validateCkdEpiInputsPartial({
+      age: 58,
+      weight: 70,
+    } as unknown as Partial<import('../src/types.js').CkdEpiInputs>);
+    expect(out).toEqual({ age: 58 });
+  });
+
+  test('creatinina em umol/L convertida antes de validar — válida', () => {
+    // 100 μmol/L ≈ 1.13 mg/dL → na faixa
+    const out = validateCkdEpiInputsPartial({
+      creatinine: 100,
+      creatinine_unit: 'umol/L',
+    });
+    expect(out).toEqual({ creatinine: 100, creatinine_unit: 'umol/L' });
+  });
+
+  test('NaN em creatinine → descartada', () => {
+    const out = validateCkdEpiInputsPartial({
+      creatinine: Number.NaN,
+      creatinine_unit: 'mg/dL',
+      age: 58,
+    });
+    expect(out).toEqual({ creatinine_unit: 'mg/dL', age: 58 });
   });
 });
