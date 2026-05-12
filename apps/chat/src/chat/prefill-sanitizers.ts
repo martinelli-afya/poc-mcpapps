@@ -1,3 +1,4 @@
+import type { CkdEpiInputs } from '@mcp-forms/shared';
 import { validateCkdEpiInputsPartial } from '@mcp-forms/shared';
 
 export type PrefillSanitizer = (
@@ -7,11 +8,11 @@ export type PrefillSanitizer = (
 const sanitizers: Map<string, PrefillSanitizer> = new Map([
   [
     'forms__calculate_ckd_epi',
-    ((raw) =>
-      validateCkdEpiInputsPartial(raw as never) as Record<
+    (raw) =>
+      validateCkdEpiInputsPartial(raw as Partial<CkdEpiInputs>) as Record<
         string,
         unknown
-      >) as PrefillSanitizer,
+      >,
   ],
 ]);
 
