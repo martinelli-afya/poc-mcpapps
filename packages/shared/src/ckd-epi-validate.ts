@@ -2,6 +2,7 @@ import type {
   CkdEpiInputs,
   CkdEpiValidationError,
   CkdEpiSex,
+  CreatinineUnit,
 } from './types.js';
 
 const UMOL_L_TO_MG_DL = 1 / 88.4;
@@ -80,12 +81,12 @@ export function validateCkdEpiInputsPartial(
     VALID_UNITS.includes(input.creatinine_unit);
 
   if (unitOk) {
-    out.creatinine_unit = input.creatinine_unit;
+    out.creatinine_unit = input.creatinine_unit as CreatinineUnit;
   }
 
   if (
     typeof input.creatinine === 'number' &&
-    !Number.isNaN(input.creatinine) &&
+    Number.isFinite(input.creatinine) &&
     unitOk
   ) {
     const mgDl =
@@ -99,7 +100,7 @@ export function validateCkdEpiInputsPartial(
 
   if (
     typeof input.age === 'number' &&
-    !Number.isNaN(input.age) &&
+    Number.isFinite(input.age) &&
     Number.isInteger(input.age) &&
     input.age >= AGE_MIN &&
     input.age <= AGE_MAX
