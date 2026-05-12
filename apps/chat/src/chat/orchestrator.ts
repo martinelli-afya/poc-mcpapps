@@ -186,6 +186,7 @@ export function createChatHandler(deps: ChatHandlerDeps) {
               await deps.audit.write({
                 kind: 'prefill_applied',
                 tool: call.function.name,
+                tool_use_id: call.id,
                 raw,
                 sanitized,
                 dropped_fields: droppedFields,
@@ -195,6 +196,7 @@ export function createChatHandler(deps: ChatHandlerDeps) {
             await deps.audit.write({
               kind: 'prefill_sanitize_failed',
               tool: call.function.name,
+              tool_use_id: call.id,
               raw,
               error: err instanceof Error ? err.message : String(err),
             });

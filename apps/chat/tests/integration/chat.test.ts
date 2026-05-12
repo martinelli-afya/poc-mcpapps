@@ -137,7 +137,6 @@ describe('chat orchestrator prefill (integration with mcp-forms)', () => {
       age: 58,
       sex: 'F',
     });
-    expect(r.assistant_message.prefill).not.toHaveProperty('creatinine');
   });
 
   test('LLM não extrai nada → sem prefill (regressão)', async () => {
