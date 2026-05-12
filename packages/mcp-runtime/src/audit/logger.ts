@@ -2,7 +2,12 @@ import { mkdir, appendFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 export interface AuditEntry {
-  kind: 'tool_call' | 'chat_turn' | 'error';
+  kind:
+    | 'tool_call'
+    | 'chat_turn'
+    | 'error'
+    | 'prefill_applied'
+    | 'prefill_sanitize_failed';
   [key: string]: unknown;
 }
 
