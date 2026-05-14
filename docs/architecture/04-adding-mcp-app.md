@@ -67,7 +67,19 @@ export const config = {
 };
 ```
 
-**`tsconfig.json`** — copie sem mudanças de `apps/mcp-consultations/tsconfig.json`.
+**`apps/mcp-prescriptions/tsconfig.json`** — equivalente a
+`apps/mcp-consultations/tsconfig.json`, copie sem mudanças:
+
+```json
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "./dist"
+  },
+  "include": ["src/**/*", "tests/**/*"]
+}
+```
 
 Portas reservadas: `chat=3000`, `mcp-forms=3001`, `mcp-consultations=3002`.
 O exemplo `mcp-prescriptions` usa `3003`.
@@ -192,7 +204,12 @@ export function registerListActive(
       return {
         content: [{ type: 'text',
           text: `${result.count} prescrição(ões) ativa(s) para ${args.patient_id}.` }],
-        structuredContent: result as unknown as Record<string, unknown>,
+        structuredContent: {
+          items: result.items,
+          count: result.count,
+          has_more: result.has_more,
+          next_offset: result.next_offset,
+        },
       };
     },
   );
@@ -268,14 +285,22 @@ Atualize o script `dev` na raiz para subir o novo app junto com os demais:
 
 ## Passo 8: Smoke test
 
+`bun run dev` é foreground (segura o terminal via `concurrently`), então o
+smoke test usa **dois terminais**: um para subir tudo, outro para validar.
+
+**Terminal 1 — start everything:**
+
 ```bash
 bun install
 bun --filter @mcp-forms/mcp-prescriptions test
 bun run dev
-# em outro terminal:
+```
+
+**Terminal 2 — validate enquanto o dev roda:**
+
+```bash
 curl -s http://localhost:3003/health
-# no chat, prompt: "lista prescrições do paciente p1"
-# audit em tempo real:
+# No chat web (http://localhost:5174): prompt "lista prescrições do paciente p1"
 tail -f apps/mcp-prescriptions/audit-logs/prescriptions.ndjson
 ```
 
