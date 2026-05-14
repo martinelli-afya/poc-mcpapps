@@ -149,7 +149,7 @@ decisão arquitetural mudar, (c) o projeto sair da fase POC, ou (d) a skill
 |---|---|---|---|
 | Tool naming | prefixo de serviço (`github_create_issue`) | namespace externo (`forms__calculate_ckd_epi`) | Equivalente — `<ns>__` cumpre o papel do prefixo, gerado pelo aggregator |
 | Tool annotations | `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint` | Não usados | **Gap** — adicionar nas próximas tools; baixo custo |
-| Response format | suporte `json` + `markdown` via param | `content` (texto plano JSON-stringificado) + `structuredContent` JSON | **Equivalente** — projeto entrega ambos os canais; o texto é JSON-stringificado em vez de markdown formatado |
+| Response format | suporte `json` + `markdown` via param | `content` (texto natural em PT-BR) + `structuredContent` JSON | **Equivalente** — projeto entrega ambos os canais; o texto é PT-BR plano em vez de markdown formatado |
 | Pagination | `limit`, `has_more`, `next_offset`/`cursor` em listagens | `consultations__list_*` aceita `limit` mas não retorna `has_more`/cursor | **Gap** — completar quando dataset crescer; tutorial 04 já mostra o padrão correto |
 | Transport | Streamable HTTP stateless para remoto | Stateless HTTP via `mcp-runtime` | Alinhado |
 | Input validation | Zod/Pydantic na borda | Zod em todas as tools | Alinhado |
