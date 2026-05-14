@@ -49,7 +49,7 @@ aceitável e o ganho em modularidade compensa.
 ```mermaid
 flowchart LR
   U[Usuário] --> W[apps/web]
-  W -->|POST /chat| C[apps/chat<br/>router/orchestrator]
+  W -->|POST /chat| C[apps/chat<br/>MCP Root]
   C <-->|OpenAI-compat| L[Databricks<br/>Model Serving]
   C <-->|MCP/HTTP| F[apps/mcp-forms]
   C <-->|MCP/HTTP| K[apps/mcp-consultations]
@@ -107,11 +107,13 @@ Em uma requisição típica:
 
 - **Workspaces Bun** declarados em `package.json:6-10` (`packages/*`,
   `packages/forms/*`, `apps/*`).
-- **`apps/`** contém serviços executáveis; cada um com `src/`, `tests/` e
-  `.env.example`. O diretório `audit-logs/` é criado em runtime conforme
-  `AUDIT_LOG_PATH`.
+- **`apps/`** contém serviços executáveis; cada um com `src/` e `tests/` (os
+  backends MCP e o `apps/chat` também têm `.env.example`; `apps/web` não usa
+  `.env`). O diretório `audit-logs/` é criado em runtime na pasta de cada app
+  (`apps/<name>/audit-logs/<name>.ndjson` por padrão, override via
+  `AUDIT_LOG_PATH`).
 - **`packages/`** contém bibliotecas compartilhadas, consumidas via workspace
-  deps (ex.: `@mcp-forms/runtime`, `@mcp-forms/shared`).
+  deps (ex.: `@mcp-forms/mcp-runtime`, `@mcp-forms/shared`).
 - **Portas dedicadas por app** (ver `apps/<name>/src/config.ts`):
   - `apps/chat` → `:3000`
   - `apps/mcp-forms` → `:3001`
