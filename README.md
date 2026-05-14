@@ -39,7 +39,7 @@ Abrir http://localhost:5174.
 
 ## Documentação
 
-- Spec: `docs/superpowers/spec/2026-05-05_mcp_form.md`
+- **Arquitetura (referência viva): [`docs/architecture/`](./docs/architecture/README.md)** — comece por aqui
+- Specs: `docs/superpowers/spec/`
 - Planos: `docs/superpowers/plans/`
-- Guia "nova calculadora": `docs/adicionar-nova-calculadora.md`
-- Resultados da POC: `docs/superpowers/notes/2026-05-05-resultado-criterios.md`
+- Notas/resultados: `docs/superpowers/notes/`
