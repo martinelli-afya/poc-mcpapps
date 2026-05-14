@@ -136,7 +136,7 @@ Citação: `apps/chat/src/chat/tools-catalog.ts:14`.
 ### `createChatHandler`
 
 Loop principal do turno de chat. Lê o catálogo do aggregator, monta as
-`apiMessages` injetando o `SYSTEM_PROMPT` (cite `apps/chat/src/chat/orchestrator.ts:8`)
+`apiMessages` injetando o `SYSTEM_PROMPT` (em `apps/chat/src/chat/orchestrator.ts:8`)
 e itera até `config.maxToolCallsPerTurn` (default 5). Em cada iteração:
 
 - chama `client.chat.completions.create` com `tools=catalog`;
@@ -184,6 +184,7 @@ sequenceDiagram
   LLM-->>Chat: tool_call
   alt UI tool (_meta.ui.resourceUri)
     Chat-->>Web: assistant + ui_resource_uri + prefill
+    Note over Web,Forms: web age como cliente MCP (@mcp-ui/client)
     Web->>Forms: readResource(uri)
     Forms-->>Web: HTML
     Note over Web: usuário preenche e submete
@@ -234,12 +235,16 @@ exceção, marca o `status` do namespace como `degraded` e armazena
 LLM simplesmente não contém as tools do namespace caído.
 
 Se a queda acontece após o boot (cliente já registrado, mas a conexão expira
-ou o MCP é reiniciado), o próximo `aggregator.callTool` para aquele
-namespace falha; o aggregator remove o client local, marca `degraded` de
-novo e propaga o erro. Antes de propagar, há um caminho de **reconnect on
-demand**: se o `clients.get(ns)` retorna `undefined`, o aggregator chama
-`reconnect(namespace)` e tenta de novo (limpa tools antigas do namespace e
-re-lista).
+ou o MCP é reiniciado), o fluxo é em duas fases:
+
+1. **Fase 1 (call falha):** o `try/catch` em `callTool`
+   (`aggregator.ts:142-156`) captura, deleta o client local, marca status
+   `degraded`, propaga o erro ao caller.
+2. **Fase 2 (próxima call ao mesmo namespace):** `clients.get(ns)` retorna
+   `undefined`, o aggregator chama `reconnect(namespace)`
+   (`aggregator.ts:68`) que limpa tools antigas e re-lista. Se a reconexão
+   der certo, status volta a `ready`; se não, a call lança de novo e fica
+   em loop de degradação.
 
 No `createChatHandler`, exceções da tool são capturadas e injetadas como
 `{ error: '…' }` no `role: 'tool'`, permitindo que o LLM reaja (geralmente
@@ -272,11 +277,11 @@ Citação: `apps/chat/src/chat/prefill-sanitizers.ts:19`.
 A sanitização é por tool: cada UI tool registra um validador parcial que
 preserva apenas os campos cujo valor e tipo passam na validação de domínio
 (implementada em `@mcp-forms/shared`). Campos inválidos ou desconhecidos são
-silenciosamente dropped — o orchestrator **nunca** chuta valores, e a
-sanitização nunca lança em caso de campo individual ruim; só lança se a
-chamada inteira falhar (ex.: estrutura corrompida), e nesse caso o
-orchestrator captura, grava `audit { kind: 'prefill_sanitize_failed' }` e
-devolve a UI tool **sem** prefill (o form abre vazio).
+silenciosamente descartados — o orchestrator **nunca** chuta valores. Se
+algum sanitizador lançar (defensivo — os atuais não lançam, mas o catch
+existe para futuras adições), o orchestrator captura e grava
+`audit { kind: 'prefill_sanitize_failed' }` e devolve a UI tool **sem**
+prefill (o form abre vazio).
 
 No caminho feliz, o resultado saneado vira o campo `prefill` na
 `ChatAssistantMessage`. O audit entry `prefill_applied` registra `raw`,
