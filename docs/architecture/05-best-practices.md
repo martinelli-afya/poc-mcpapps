@@ -28,7 +28,7 @@ package: `mcp-<dominio>` (`mcp-forms`, `mcp-consultations`).
 ### 2. Schema de input com Zod
 
 Todo input de tool tem schema Zod, validado na borda antes da lógica de
-domínio rodar. Exemplos: `apps/mcp-forms/src/mcp/tools/ckd-epi.ts:17`,
+domínio rodar. Exemplos: `apps/mcp-forms/src/mcp/tools/ckd-epi.ts:10-19`,
 `apps/mcp-consultations/src/mcp/tools/list-patient-consultations.ts:6`. Tipos
 inferidos do schema, não declarados duas vezes.
 
@@ -44,8 +44,8 @@ Append-only, gitignored, fila interna serializa as escritas.
 Critério único: presença de `_meta.ui.resourceUri` na tool. UI tool usa
 `registerAppTool` + `registerAppResource` de
 `@modelcontextprotocol/ext-apps/server` (ex.: `apps/mcp-forms/src/mcp/tools/ckd-epi.ts:25`).
-Server tool usa `server.tool` cru — o chat renderiza só o texto/structured
-content (ex.: `apps/mcp-consultations/src/mcp/tools/list-patient-consultations.ts:24`).
+Server tool usa `server.tool` cru — o chat renderiza só o texto/`structuredContent`
+(ex.: `apps/mcp-consultations/src/mcp/tools/list-patient-consultations.ts:24`).
 
 ### 5. Transport Streamable HTTP stateless
 
@@ -66,7 +66,9 @@ Sem wildcard, sem reflect.
 Start chama `Promise.allSettled` (ver `apps/chat/src/mcp/aggregator.ts:63`):
 endpoint que falha não derruba o boot do chat — fica em status `degraded` e é
 reconectado on-demand no próximo `callTool` que encontra o client ausente
-(`aggregator.ts:68`).
+(`aggregator.ts:68` define `reconnect`; `aggregator.ts:128-131` dispara no
+`callTool`; `aggregator.ts:147-156` captura erro de chamada e marca o cliente
+como `degraded`).
 
 ### 8. Domain layer separada
 
@@ -89,7 +91,7 @@ Instruções de roteamento, tom e contrato de uso de tools ficam em
 em descriptions de tool individual. Mudar comportamento global = editar um
 arquivo no Root, sem tocar nos MCPs.
 
-### 11. Tool descriptions em PT, ação-orientadas
+### 11. Tool descriptions em PT, orientadas à ação
 
 Descrição é texto curto em PT-BR começando por verbo
 ("Calcula...", "Lista..."). É lida pelo LLM (que opera bilíngue) e pelo dev
@@ -147,7 +149,7 @@ decisão arquitetural mudar, (c) o projeto sair da fase POC, ou (d) a skill
 |---|---|---|---|
 | Tool naming | prefixo de serviço (`github_create_issue`) | namespace externo (`forms__calculate_ckd_epi`) | Equivalente — `<ns>__` cumpre o papel do prefixo, gerado pelo aggregator |
 | Tool annotations | `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint` | Não usados | **Gap** — adicionar nas próximas tools; baixo custo |
-| Response format | suporte `json` + `markdown` via param | Só `structuredContent` JSON | **Gap consciente** — POC não precisa de markdown; revisitar se houver consumo humano direto |
+| Response format | suporte `json` + `markdown` via param | `content` (texto plano JSON-stringificado) + `structuredContent` JSON | **Equivalente** — projeto entrega ambos os canais; o texto é JSON-stringificado em vez de markdown formatado |
 | Pagination | `limit`, `has_more`, `next_offset`/`cursor` em listagens | `consultations__list_*` aceita `limit` mas não retorna `has_more`/cursor | **Gap** — completar quando dataset crescer; tutorial 04 já mostra o padrão correto |
 | Transport | Streamable HTTP stateless para remoto | Stateless HTTP via `mcp-runtime` | Alinhado |
 | Input validation | Zod/Pydantic na borda | Zod em todas as tools | Alinhado |
@@ -157,11 +159,6 @@ decisão arquitetural mudar, (c) o projeto sair da fase POC, ou (d) a skill
 | Logging em stdio | nunca stdout em stdio | N/A (usamos HTTP) | Não aplicável |
 | Testing | functional + integration + security + perf | unit + integration + e2e Playwright | Alinhado para POC; security/perf não cobertos |
 | Docs | exemplos práticos + permissões | Spec + plans + este conjunto | Esta documentação fecha o gap |
-
-> Correções aplicadas à versão original: a linha de **Pagination** foi
-> ajustada porque `list_patient_consultations` já aceita `limit`
-> (`apps/mcp-consultations/src/mcp/tools/list-patient-consultations.ts:16`), só
-> não retorna `has_more`/cursor — o gap real é menor do que "lista inteira".
 
 ---
 
@@ -192,7 +189,7 @@ três requisitos do projeto: (a) namespacing externo com `<ns>__<tool>`, (b)
 audit fail-open por endpoint com `tool_timeout` (`orchestrator.ts:236`) e
 status `degraded` por client, (c) distinção UI tool vs server tool via
 `_meta.ui.resourceUri`. Reescrever esses três no topo do multi-server custaria
-mais do que manter `apps/chat/src/mcp/aggregator.ts` (~170 linhas, testado).
+mais do que manter `apps/chat/src/mcp/aggregator.ts` (~158 linhas, testado).
 
 ### D4. Databricks via SDK `openai`
 
@@ -207,7 +204,7 @@ Ver memória do projeto: `project_llm_via_databricks.md`.
 
 Lifecycle comum — Elysia + CORS + `mountMcpRoute` + audit logger — vive em
 `@mcp-forms/mcp-runtime`. Cada MCP App fica curto (`mcp-forms/src/index.ts`
-tem 24 linhas, `mcp-consultations/src/index.ts` tem 31). Mudar transporte ou
+tem 23 linhas, `mcp-consultations/src/index.ts` tem 30). Mudar transporte ou
 política de CORS = editar um arquivo. Trade-off aceito: acoplamento de versão
 entre MCPs (todos no mesmo monorepo, todos sobem juntos); se algum dia um MCP
 precisar sair, faz fork da runtime na hora.
