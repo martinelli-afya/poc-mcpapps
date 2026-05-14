@@ -79,8 +79,9 @@ Em uma requisição típica:
   `structuredContent` ao LLM.
 - **prefill** — valores extraídos do prompt pelo LLM, saneados, e usados para
   abrir o form parcialmente preenchido.
-- **audit** — log NDJSON por app em `audit-logs/<name>.ndjson` (caminho
-  configurável via `AUDIT_LOG_PATH`); cada tool call grava uma entry.
+- **audit** — log NDJSON por app em `audit-logs/<ns>.ndjson`, onde `<ns>` é o
+  namespace curto do app (ex.: `forms.ndjson`, `consultations.ndjson`);
+  caminho configurável via `AUDIT_LOG_PATH`. Cada tool call grava uma entry.
 - **MCP endpoint** — URL HTTP de um MCP App; registrada em `apps/chat/.env`
   (`MCP_ENDPOINTS=ns=url,…`).
 - **MCP Root / MCP App** — Root é o orquestrador (`apps/chat`); App é cada
@@ -110,7 +111,10 @@ Em uma requisição típica:
 - **`apps/`** contém serviços executáveis; cada um com `src/` e `tests/` (os
   backends MCP e o `apps/chat` também têm `.env.example`; `apps/web` não usa
   `.env`). O diretório `audit-logs/` é criado em runtime na pasta de cada app
-  (`apps/<name>/audit-logs/<name>.ndjson` por padrão, override via
+  (`apps/<app>/audit-logs/<ns>.ndjson` por padrão, onde `<ns>` é o namespace
+  curto definido em `config.auditLogPath` — ex.:
+  `apps/mcp-forms/audit-logs/forms.ndjson`,
+  `apps/mcp-consultations/audit-logs/consultations.ndjson`. Override via
   `AUDIT_LOG_PATH`).
 - **`packages/`** contém bibliotecas compartilhadas, consumidas via workspace
   deps (ex.: `@mcp-forms/mcp-runtime`, `@mcp-forms/shared`).

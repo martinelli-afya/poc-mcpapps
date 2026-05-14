@@ -132,7 +132,7 @@ fonte de dados, apenas a interface `ConsultationsRepo`.
 
 ## Exemplo: MCP App com UI tool
 
-Snippet de `apps/mcp-forms/src/index.ts:6-23` — `registerResources` e
+Snippet de `apps/mcp-forms/src/index.ts:6-19` — `registerResources` e
 `registerTools` lado a lado:
 
 ```ts
@@ -244,10 +244,14 @@ UI tools usam `registerAppTool` em vez de `server.tool` para emitir
 
 ## Auditoria
 
-O audit é um arquivo NDJSON: uma linha JSON por evento, gravada em
-`apps/<name>/audit-logs/<name>.ndjson` por padrão (override via
-`AUDIT_LOG_PATH` no `.env` do app). Cada entry tem `timestamp` ISO
-automático e um campo `kind`; os kinds reconhecidos pelo tipo
+O audit é um arquivo NDJSON: uma linha JSON por evento. O arquivo de log
+fica em `apps/<app>/audit-logs/<ns>.ndjson` por convenção, onde `<ns>` é o
+namespace curto (`forms`, `consultations`) definido em `config.auditLogPath`
+de cada app — concretamente, `apps/mcp-forms/audit-logs/forms.ndjson` e
+`apps/mcp-consultations/audit-logs/consultations.ndjson`. Pode ser
+sobrescrito via `AUDIT_LOG_PATH` no `.env` do app. Cada entry tem
+`timestamp` ISO automático e um campo `kind`; os kinds reconhecidos pelo
+tipo
 `AuditEntry` são `tool_call`, `chat_turn`, `error`, `prefill_applied` e
 `prefill_sanitize_failed` (`packages/mcp-runtime/src/audit/logger.ts:4`).
 Nem todos são emitidos por MCP Apps — `chat_turn`, `prefill_applied` e
