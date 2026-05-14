@@ -72,7 +72,7 @@ como `degraded`).
 
 ### 8. Domain layer separada
 
-Lógica pura em `src/domain/` (ex.: `apps/mcp-forms/src/domain/ckd-epi.ts`,
+Lógica pura em `src/domain/` (ex.: `apps/mcp-forms/src/domain/ckd-epi-calculate.ts`,
 `apps/mcp-consultations/src/domain/consultations-repo.ts`). Sem `McpServer`,
 sem Elysia, sem `audit`. Testes unit exercitam `domain/` direto, sem subir
 servidor.
