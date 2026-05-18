@@ -11,7 +11,7 @@ apps/mcp-forms         ← MCP App de formulários ricos (UI tools); ex.: CKD-EP
 apps/mcp-consultations ← MCP App server-only para dados de consulta
 apps/web               ← Chat UI (Vite + React + @mcp-ui/client)
 apps/afya-assist-agent ← MCP App em Python (Deep Agents/LangGraph); roda fora
-                         do workspace Bun, ver app/README.md
+                         do workspace Bun, ver apps/afya-assist-agent/README.md
 packages/
   mcp-runtime/         ← lifecycle compartilhado (createMcpApp, audit, transport)
   forms/               ← React forms (1 calculadora por pacote)
