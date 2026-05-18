@@ -27,6 +27,7 @@ cp .env.example .env   # preencha DATABRICKS_BASE_URL / TOKEN / MODEL
 | `MCP_AGENT_HOST` | não | `127.0.0.1` | Interface de bind |
 | `MCP_AGENT_PORT` | não | `4003` | Porta |
 | `LOG_LEVEL` | não | `INFO` | Nível de log Python |
+| `MCPS_DIR` | não | `./mcps` | Diretório onde o app procura YAMLs descrevendo MCPs externos (ver `mcps/README.md`). |
 
 ## Rodar
 
@@ -40,6 +41,43 @@ Saída esperada:
 ```
 INFO:afya_assist_agent.server:afya-assist-agent model=databricks-claude-sonnet-4 listening on 127.0.0.1:4003/mcp
 ```
+
+## MCPs externos
+
+O agent pode ser estendido com MCPs externos via arquivos YAML em
+`mcps/`. Cada YAML habilitado vira um **subagent** do Deep Agent. Veja
+o schema completo em [`mcps/README.md`](./mcps/README.md).
+
+Exemplo realista usando os MCP Apps internos do monorepo:
+
+```yaml
+# mcps/mcp-forms.yml
+enabled: true
+name: mcp-forms
+description: |
+  MCP que conhece formulários clínicos (CKD-EPI etc.) e permite
+  obter o esquema do form e calcular resultados.
+url: http://127.0.0.1:3001/mcp
+```
+
+```yaml
+# mcps/mcp-consultations.yml
+enabled: true
+name: mcp-consultations
+description: |
+  MCP que lista consultas de pacientes e expõe detalhes de uma
+  consulta específica.
+url: http://127.0.0.1:3002/mcp
+```
+
+Com isso, ao subir o app você deve ver no log:
+
+```
+loaded 2 MCP subagent(s): ['mcp-consultations', 'mcp-forms']
+```
+
+E no MCP Inspector, a tool `ask_agent` aparecerá com uma description
+listando esses domínios.
 
 ## Testes
 
