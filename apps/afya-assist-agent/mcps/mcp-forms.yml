@@ -1,0 +1,7 @@
+enabled: true
+name: mcp-forms
+description: |
+  MCP que conhece formulários clínicos (CKD-EPI etc.) e permite obter
+  o esquema do form e calcular resultados. Use quando o usuário pedir
+  cálculo clínico ou estrutura de formulário.
+url: http://127.0.0.1:3001/mcp

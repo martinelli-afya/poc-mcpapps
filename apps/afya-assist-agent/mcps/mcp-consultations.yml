@@ -1,0 +1,7 @@
+enabled: true
+name: mcp-consultations
+description: |
+  MCP que lista consultas de pacientes e expõe detalhes de uma
+  consulta específica. Use quando o usuário pedir histórico clínico
+  ou detalhes de atendimento.
+url: http://127.0.0.1:3002/mcp
