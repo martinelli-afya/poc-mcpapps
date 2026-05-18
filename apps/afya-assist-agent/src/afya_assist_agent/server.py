@@ -1,6 +1,7 @@
 """FastMCP server exposing the Afya Assist Agent as a single MCP tool."""
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from mcp.server.fastmcp import FastMCP
@@ -8,6 +9,11 @@ from mcp.server.fastmcp import FastMCP
 from afya_assist_agent.agent import build_agent
 from afya_assist_agent.config import load_settings
 from afya_assist_agent.llm import build_llm
+from afya_assist_agent.mcps import (
+    build_ask_agent_description,
+    build_mcp_subagents,
+    load_mcp_specs,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -64,8 +70,23 @@ def main() -> None:
     settings = load_settings()
     logging.basicConfig(level=settings.log_level)
     llm = build_llm(settings)
-    agent = build_agent(llm)
-    mcp = create_mcp_server(agent, host=settings.host, port=settings.port)
+
+    specs = load_mcp_specs(settings.mcps_dir)
+    subagents = asyncio.run(build_mcp_subagents(specs))
+    logger.info(
+        "loaded %d MCP subagent(s): %s",
+        len(subagents),
+        [s["name"] for s in subagents],
+    )
+
+    tool_description = build_ask_agent_description(subagents)
+    agent = build_agent(llm, subagents=subagents)
+    mcp = create_mcp_server(
+        agent,
+        host=settings.host,
+        port=settings.port,
+        tool_description=tool_description,
+    )
     logger.info(
         "afya-assist-agent model=%s listening on %s:%d/mcp",
         settings.model,
