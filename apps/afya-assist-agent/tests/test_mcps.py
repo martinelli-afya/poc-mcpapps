@@ -112,3 +112,86 @@ headers:
         "Authorization": "Bearer secret-123",
         "X-Trace": "static",
     }
+
+
+def test_load_specs_skips_disabled(tmp_path):
+    _write(
+        tmp_path / "off.yml",
+        """\
+enabled: false
+name: off
+description: desligado
+url: http://127.0.0.1:9999/mcp
+""",
+    )
+
+    assert load_mcp_specs(tmp_path) == []
+
+
+def test_load_specs_skips_missing_enabled(tmp_path, caplog):
+    _write(
+        tmp_path / "no-enabled.yml",
+        """\
+name: x
+description: y
+url: http://127.0.0.1:9999/mcp
+""",
+    )
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.mcps"):
+        assert load_mcp_specs(tmp_path) == []
+    assert any("enabled" in r.message.lower() for r in caplog.records)
+
+
+def test_load_specs_skips_malformed_yaml(tmp_path, caplog):
+    _write(tmp_path / "broken.yml", "this: is: not: valid: yaml: [")
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.mcps"):
+        assert load_mcp_specs(tmp_path) == []
+    assert any("malformed" in r.message.lower() for r in caplog.records)
+
+
+def test_load_specs_skips_missing_required_url(tmp_path, caplog):
+    _write(
+        tmp_path / "no-url.yml",
+        """\
+enabled: true
+name: no-url
+description: sem url
+""",
+    )
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.mcps"):
+        assert load_mcp_specs(tmp_path) == []
+    assert any("url" in r.message.lower() for r in caplog.records)
+
+
+def test_load_specs_skips_invalid_name(tmp_path, caplog):
+    _write(
+        tmp_path / "bad-name.yml",
+        """\
+enabled: true
+name: "Has Space"
+description: x
+url: http://127.0.0.1:9999/mcp
+""",
+    )
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.mcps"):
+        assert load_mcp_specs(tmp_path) == []
+    assert any("name" in r.message.lower() for r in caplog.records)
+
+
+def test_load_specs_skips_invalid_enabled_type(tmp_path, caplog):
+    _write(
+        tmp_path / "bad-enabled.yml",
+        """\
+enabled: "true"
+name: x
+description: y
+url: http://127.0.0.1:9999/mcp
+""",
+    )
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.mcps"):
+        assert load_mcp_specs(tmp_path) == []
