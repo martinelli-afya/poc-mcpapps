@@ -1,6 +1,13 @@
 from __future__ import annotations
 
-from afya_assist_agent.mcps import _default_prompt, _expand_env
+from pathlib import Path
+
+from afya_assist_agent.mcps import (
+    McpSpec,
+    _default_prompt,
+    _expand_env,
+    load_mcp_specs,
+)
 
 
 def test_expand_env_no_vars():
@@ -39,3 +46,69 @@ def test_default_prompt_strips_description_whitespace():
     p = _default_prompt("mcp-x", "   linha com padding   \n\n")
     assert "linha com padding" in p
     assert "linha com padding   \n\n" not in p
+
+
+def _write(path: Path, body: str) -> None:
+    path.write_text(body, encoding="utf-8")
+
+
+def test_load_specs_empty_dir(tmp_path):
+    assert load_mcp_specs(tmp_path) == []
+
+
+def test_load_specs_missing_dir(tmp_path):
+    assert load_mcp_specs(tmp_path / "does-not-exist") == []
+
+
+def test_load_specs_valid_minimal(tmp_path):
+    _write(
+        tmp_path / "mcp-forms.yml",
+        """\
+enabled: true
+name: mcp-forms
+description: Formulários clínicos.
+url: http://127.0.0.1:3001/mcp
+""",
+    )
+
+    specs = load_mcp_specs(tmp_path)
+
+    assert len(specs) == 1
+    s = specs[0]
+    assert isinstance(s, McpSpec)
+    assert s.name == "mcp-forms"
+    assert s.description == "Formulários clínicos."
+    assert s.url == "http://127.0.0.1:3001/mcp"
+    assert s.prompt is None
+    assert s.headers == {}
+
+
+def test_load_specs_valid_full(tmp_path, monkeypatch):
+    monkeypatch.setenv("MCP_FORMS_TOKEN", "secret-123")
+    _write(
+        tmp_path / "mcp-forms.yaml",
+        """\
+enabled: true
+name: mcp-forms
+description: |
+  Formulários clínicos e calculadoras.
+prompt: |
+  Você é especialista em formulários.
+url: http://127.0.0.1:3001/mcp
+headers:
+  Authorization: Bearer ${MCP_FORMS_TOKEN}
+  X-Trace: static
+""",
+    )
+
+    specs = load_mcp_specs(tmp_path)
+
+    assert len(specs) == 1
+    s = specs[0]
+    assert s.name == "mcp-forms"
+    assert "Formulários clínicos" in s.description
+    assert s.prompt is not None and "especialista" in s.prompt
+    assert s.headers == {
+        "Authorization": "Bearer secret-123",
+        "X-Trace": "static",
+    }
