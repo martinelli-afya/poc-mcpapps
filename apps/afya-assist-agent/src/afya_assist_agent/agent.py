@@ -14,4 +14,4 @@ def build_agent(llm):
     No custom tools or sub-agents in this first version — Deep Agents'
     built-in planning + virtual filesystem tools are kept.
     """
-    return create_deep_agent(model=llm, instructions=INSTRUCTIONS)
+    return create_deep_agent(model=llm, system_prompt=INSTRUCTIONS)

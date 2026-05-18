@@ -31,9 +31,16 @@ async def _ask_agent(query: str, agent) -> str:
         return f"[error] {type(e).__name__}: {e}"
 
 
-def create_mcp_server(agent) -> FastMCP:
+def create_mcp_server(agent, *, host: str = "127.0.0.1", port: int = 4003) -> FastMCP:
     """Create a stateless streamable-http FastMCP exposing `ask_agent`."""
-    mcp = FastMCP("afya-assist-agent", stateless_http=True, json_response=True)
+    mcp = FastMCP(
+        "afya-assist-agent",
+        stateless_http=True,
+        json_response=True,
+        host=host,
+        port=port,
+        streamable_http_path="/mcp",
+    )
 
     @mcp.tool()
     async def ask_agent(query: str) -> str:
@@ -49,16 +56,11 @@ def main() -> None:
     logging.basicConfig(level=settings.log_level)
     llm = build_llm(settings)
     agent = build_agent(llm)
-    mcp = create_mcp_server(agent)
+    mcp = create_mcp_server(agent, host=settings.host, port=settings.port)
     logger.info(
         "afya-assist-agent model=%s listening on %s:%d/mcp",
         settings.model,
         settings.host,
         settings.port,
     )
-    mcp.run(
-        transport="streamable-http",
-        host=settings.host,
-        port=settings.port,
-        streamable_http_path="/mcp",
-    )
+    mcp.run(transport="streamable-http")
