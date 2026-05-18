@@ -15,11 +15,15 @@ _ENV_VARS = (
 
 @pytest.fixture(autouse=True)
 def isolate_env(monkeypatch, tmp_path):
-    """Run each test in a clean cwd with all app env vars unset.
+    """Run each test with all app env vars unset and dotenv pointed nowhere.
 
-    `tmp_path` ensures `load_dotenv()` cannot pick up a stray `.env`
-    from the developer's workspace.
+    `_APP_ENV_FILE` in `config.py` is an absolute path computed from
+    `__file__`, so it would still be read even with a chdir. We override
+    it to a non-existent path inside tmp_path so `load_dotenv` cannot
+    re-populate variables we just cleared.
     """
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        "afya_assist_agent.config._APP_ENV_FILE", tmp_path / ".env"
+    )
     for var in _ENV_VARS:
         monkeypatch.delenv(var, raising=False)
