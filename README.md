@@ -10,11 +10,15 @@ apps/chat              ← MCP Root: orquestra LLM (Databricks via OpenAI SDK) e
 apps/mcp-forms         ← MCP App de formulários ricos (UI tools); ex.: CKD-EPI
 apps/mcp-consultations ← MCP App server-only para dados de consulta
 apps/web               ← Chat UI (Vite + React + @mcp-ui/client)
+apps/afya-assist-agent ← MCP App em Python (Deep Agents/LangGraph); roda fora
+                         do workspace Bun, ver app/README.md
 packages/
   mcp-runtime/         ← lifecycle compartilhado (createMcpApp, audit, transport)
   forms/               ← React forms (1 calculadora por pacote)
   shared/              ← tipos + validação compartilhados
 ```
+
+O app `apps/afya-assist-agent` é gerenciado com `uv` (Python) e **não** entra no `bun run dev` do root; veja [`apps/afya-assist-agent/README.md`](./apps/afya-assist-agent/README.md) para subir.
 
 Fluxo end-to-end: usuário digita prompt → web → chat → LLM decide tool →
 aggregator roteia ao MCP correto → resultado volta ao web e ao LLM. Para

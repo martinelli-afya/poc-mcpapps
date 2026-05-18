@@ -9,3 +9,18 @@ audit-logs/
 test-results/
 playwright-report/
 /.claire/*
+
+# Reversa
+.reversa/config.user.toml
+_reversa_sdd/
+/.reversa/*
+/.agents/*
+/.claude/*
+
+# Python (apps/afya-assist-agent)
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
