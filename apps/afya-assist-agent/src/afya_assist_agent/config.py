@@ -3,10 +3,16 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
 from dotenv import load_dotenv
 
 _REQUIRED = ("DATABRICKS_BASE_URL", "DATABRICKS_TOKEN", "DATABRICKS_MODEL")
+
+# Pinned to the app's own directory so running `uv run afya-assist-agent`
+# from anywhere in the monorepo doesn't accidentally pick up an unrelated
+# `.env` farther up the tree.
+_APP_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 
 @dataclass(frozen=True)
@@ -20,8 +26,8 @@ class Settings:
 
 
 def load_settings() -> Settings:
-    """Load settings from environment (and `.env` if present in cwd)."""
-    load_dotenv()  # no-op if no .env found
+    """Load settings from environment (and the app's `.env` if present)."""
+    load_dotenv(_APP_ENV_FILE)  # no-op if file doesn't exist
 
     missing = [name for name in _REQUIRED if not os.environ.get(name)]
     if missing:
