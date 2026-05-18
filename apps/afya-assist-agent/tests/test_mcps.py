@@ -1,11 +1,17 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
+import pytest
+
+from afya_assist_agent import mcps as mcps_module
 from afya_assist_agent.mcps import (
     McpSpec,
     _default_prompt,
     _expand_env,
+    build_mcp_subagents,
     load_mcp_specs,
 )
 
@@ -249,3 +255,123 @@ def test_load_specs_skips_non_mapping_root(tmp_path, caplog):
     with caplog.at_level("WARNING", logger="afya_assist_agent.mcps"):
         assert load_mcp_specs(tmp_path) == []
     assert any("mapping" in r.message.lower() for r in caplog.records)
+
+
+def _spec(name="mcp-x", *, prompt=None, url="http://127.0.0.1:9001/mcp") -> McpSpec:
+    return McpSpec(
+        name=name,
+        description=f"descrição de {name}",
+        url=url,
+        prompt=prompt,
+        headers={},
+    )
+
+
+class _FakeClient:
+    """Captures connections dict and serves tools per server name."""
+
+    def __init__(self, connections):
+        self.connections = connections
+
+    async def get_tools(self, server_name):
+        return _FakeClient.responses[server_name]
+
+
+@pytest.mark.asyncio
+async def test_build_subagents_returns_dicts(monkeypatch):
+    fake_tool = SimpleNamespace(name="some_tool")
+    _FakeClient.responses = {"mcp-a": [fake_tool]}
+    monkeypatch.setattr(mcps_module, "MultiServerMCPClient", _FakeClient)
+
+    result = await build_mcp_subagents([_spec("mcp-a")])
+
+    assert len(result) == 1
+    sub = result[0]
+    assert sub["name"] == "mcp-a"
+    assert sub["description"] == "descrição de mcp-a"
+    assert sub["tools"] == [fake_tool]
+    assert "mcp-a" in sub["system_prompt"]  # default prompt usado
+
+
+@pytest.mark.asyncio
+async def test_build_subagents_uses_custom_prompt(monkeypatch):
+    fake_tool = SimpleNamespace(name="t")
+    _FakeClient.responses = {"mcp-a": [fake_tool]}
+    monkeypatch.setattr(mcps_module, "MultiServerMCPClient", _FakeClient)
+
+    result = await build_mcp_subagents([_spec("mcp-a", prompt="prompt customizado")])
+
+    assert result[0]["system_prompt"] == "prompt customizado"
+
+
+@pytest.mark.asyncio
+async def test_build_subagents_skips_unreachable(monkeypatch, caplog):
+    class _BoomClient:
+        def __init__(self, connections):
+            pass
+
+        async def get_tools(self, server_name):
+            raise RuntimeError("connection refused")
+
+    monkeypatch.setattr(mcps_module, "MultiServerMCPClient", _BoomClient)
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.mcps"):
+        result = await build_mcp_subagents([_spec("mcp-a")])
+
+    assert result == []
+    assert any("unreachable" in r.message.lower() for r in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_build_subagents_skips_empty_tools(monkeypatch, caplog):
+    _FakeClient.responses = {"mcp-a": []}
+    monkeypatch.setattr(mcps_module, "MultiServerMCPClient", _FakeClient)
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.mcps"):
+        result = await build_mcp_subagents([_spec("mcp-a")])
+
+    assert result == []
+    assert any("no tools" in r.message.lower() for r in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_build_subagents_returns_empty_for_no_specs(monkeypatch):
+    monkeypatch.setattr(
+        mcps_module,
+        "MultiServerMCPClient",
+        AsyncMock(side_effect=AssertionError("client should not be built")),
+    )
+
+    assert await build_mcp_subagents([]) == []
+
+
+@pytest.mark.asyncio
+async def test_build_subagents_passes_connections(monkeypatch):
+    captured: dict[str, object] = {}
+    fake_tool = SimpleNamespace(name="t")
+
+    class _Inspect:
+        def __init__(self, connections):
+            captured["connections"] = connections
+
+        async def get_tools(self, server_name):
+            return [fake_tool]
+
+    monkeypatch.setattr(mcps_module, "MultiServerMCPClient", _Inspect)
+
+    spec = McpSpec(
+        name="mcp-a",
+        description="d",
+        url="http://x/mcp",
+        prompt=None,
+        headers={"Authorization": "Bearer Z"},
+    )
+    await build_mcp_subagents([spec])
+
+    assert captured["connections"] == {
+        "mcp-a": {
+            "transport": "streamable_http",
+            "url": "http://x/mcp",
+            "headers": {"Authorization": "Bearer Z"},
+        }
+    }

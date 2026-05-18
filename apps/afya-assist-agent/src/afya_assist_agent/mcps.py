@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
+from langchain_mcp_adapters.client import MultiServerMCPClient
 
 logger = logging.getLogger(__name__)
 
@@ -165,3 +166,44 @@ def _parse_spec(path: Path) -> McpSpec | None:
         prompt=prompt_raw,
         headers=expanded_headers,
     )
+
+
+async def build_mcp_subagents(specs: list[McpSpec]) -> list[dict]:
+    """Connect to every spec's MCP, list its tools, and return one
+    Deep Agents subagent dict per MCP that exposed at least one tool.
+
+    Skip+log on unreachable MCPs and on MCPs that expose zero tools.
+    """
+    if not specs:
+        return []
+
+    connections = {
+        spec.name: {
+            "transport": "streamable_http",
+            "url": spec.url,
+            "headers": spec.headers,
+        }
+        for spec in specs
+    }
+    client = MultiServerMCPClient(connections)
+
+    subagents: list[dict] = []
+    for spec in specs:
+        try:
+            tools = await client.get_tools(server_name=spec.name)
+        except Exception as e:  # noqa: BLE001 — external boundary
+            logger.warning("MCP %s unreachable: %s", spec.name, e)
+            continue
+        if not tools:
+            logger.warning("MCP %s exposes no tools, skipping", spec.name)
+            continue
+        prompt = spec.prompt if spec.prompt else _default_prompt(spec.name, spec.description)
+        subagents.append(
+            {
+                "name": spec.name,
+                "description": spec.description.strip(),
+                "system_prompt": prompt,
+                "tools": tools,
+            }
+        )
+    return subagents
