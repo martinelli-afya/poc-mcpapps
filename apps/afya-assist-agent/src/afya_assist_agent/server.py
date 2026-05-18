@@ -1,0 +1,56 @@
+"""FastMCP server exposing the Afya Assist Agent as a single MCP tool."""
+from __future__ import annotations
+
+import logging
+
+from mcp.server.fastmcp import FastMCP
+
+from afya_assist_agent.agent import build_agent
+from afya_assist_agent.config import load_settings
+from afya_assist_agent.llm import build_llm
+
+logger = logging.getLogger(__name__)
+
+
+async def _ask_agent(query: str, agent) -> str:
+    """Invoke the Deep Agent with a single user message and return its final text.
+
+    Errors are logged and returned as a `[error] ...` string instead of
+    propagating, so a transient failure does not crash the MCP server.
+    """
+    try:
+        result = await agent.ainvoke(
+            {"messages": [{"role": "user", "content": query}]}
+        )
+        return result["messages"][-1].content
+    except Exception as e:  # noqa: BLE001 — boundary catch by design
+        logger.exception("ask_agent failed")
+        return f"[error] {type(e).__name__}: {e}"
+
+
+def create_mcp_server(agent) -> FastMCP:
+    """Create a stateless streamable-http FastMCP exposing `ask_agent`."""
+    mcp = FastMCP("afya-assist-agent", stateless_http=True, json_response=True)
+
+    @mcp.tool()
+    async def ask_agent(query: str) -> str:
+        """Envia uma pergunta para o Afya Assist Agent e retorna a resposta."""
+        return await _ask_agent(query, agent)
+
+    return mcp
+
+
+def main() -> None:
+    """Process entry point: load settings, build agent, run streamable-http MCP."""
+    settings = load_settings()
+    logging.basicConfig(level=settings.log_level)
+    llm = build_llm(settings)
+    agent = build_agent(llm)
+    mcp = create_mcp_server(agent)
+    logger.info("afya-assist-agent listening on %s:%d/mcp", settings.host, settings.port)
+    mcp.run(
+        transport="streamable-http",
+        host=settings.host,
+        port=settings.port,
+        streamable_http_path="/mcp",
+    )
