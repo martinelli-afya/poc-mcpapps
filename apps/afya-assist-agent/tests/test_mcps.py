@@ -11,6 +11,7 @@ from afya_assist_agent.mcps import (
     McpSpec,
     _default_prompt,
     _expand_env,
+    build_ask_agent_description,
     build_mcp_subagents,
     load_mcp_specs,
 )
@@ -375,3 +376,41 @@ async def test_build_subagents_passes_connections(monkeypatch):
             "headers": {"Authorization": "Bearer Z"},
         }
     }
+
+
+_BASE_DESC = "Envia uma pergunta para o Afya Assist Agent."
+
+
+def test_build_description_empty_returns_static():
+    assert build_ask_agent_description([]) == _BASE_DESC
+
+
+def test_build_description_one_subagent():
+    sub = {"name": "mcp-forms", "description": "Formulários clínicos."}
+    out = build_ask_agent_description([sub])
+
+    assert out.startswith(_BASE_DESC.split(".")[0])  # mesma frase inicial
+    assert "Capacidades disponíveis:" in out
+    assert "## mcp-forms" in out
+    assert "Formulários clínicos." in out
+
+
+def test_build_description_multiple_preserves_order():
+    subs = [
+        {"name": "mcp-forms", "description": "Formulários."},
+        {"name": "mcp-consultations", "description": "Consultas."},
+    ]
+    out = build_ask_agent_description(subs)
+
+    pos_forms = out.index("## mcp-forms")
+    pos_cons = out.index("## mcp-consultations")
+    assert pos_forms < pos_cons
+
+
+def test_build_description_strips_trailing_whitespace():
+    sub = {"name": "x", "description": "  com padding   \n\n"}
+    out = build_ask_agent_description([sub])
+
+    assert "## x" in out
+    assert "com padding" in out
+    assert "padding   \n\n" not in out  # foi strip-ado

@@ -207,3 +207,30 @@ async def build_mcp_subagents(specs: list[McpSpec]) -> list[dict]:
             }
         )
     return subagents
+
+
+_ASK_AGENT_BASE_DESCRIPTION = "Envia uma pergunta para o Afya Assist Agent."
+
+_ASK_AGENT_HEADER = (
+    "Envia uma pergunta para o Afya Assist Agent. O agent decide "
+    "internamente qual capacidade acionar; chame para qualquer pedido "
+    "que caia em um dos domínios abaixo.\n\n"
+    "Capacidades disponíveis:"
+)
+
+
+def build_ask_agent_description(subagents: list[dict]) -> str:
+    """Compose the `ask_agent` MCP tool description from the loaded
+    subagents.
+
+    With no subagents, returns the static minimal description, matching
+    the legacy behavior. Spec §4.1.
+    """
+    if not subagents:
+        return _ASK_AGENT_BASE_DESCRIPTION
+
+    blocks = [
+        f"## {sub['name']}\n{sub['description'].strip()}"
+        for sub in subagents
+    ]
+    return _ASK_AGENT_HEADER + "\n\n" + "\n\n".join(blocks)
