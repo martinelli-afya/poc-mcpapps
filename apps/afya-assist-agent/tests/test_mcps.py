@@ -195,3 +195,57 @@ url: http://127.0.0.1:9999/mcp
 
     with caplog.at_level("WARNING", logger="afya_assist_agent.mcps"):
         assert load_mcp_specs(tmp_path) == []
+
+
+def test_load_specs_skips_when_header_env_missing(tmp_path, caplog, monkeypatch):
+    monkeypatch.delenv("ABSENT_TOKEN", raising=False)
+    _write(
+        tmp_path / "needs-env.yml",
+        """\
+enabled: true
+name: needs-env
+description: x
+url: http://127.0.0.1:9999/mcp
+headers:
+  Authorization: Bearer ${ABSENT_TOKEN}
+""",
+    )
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.mcps"):
+        assert load_mcp_specs(tmp_path) == []
+    assert any("env" in r.message.lower() for r in caplog.records)
+
+
+def test_load_specs_skips_duplicate_name(tmp_path, caplog):
+    _write(
+        tmp_path / "a.yml",
+        """\
+enabled: true
+name: dup
+description: primeiro carregado
+url: http://127.0.0.1:9001/mcp
+""",
+    )
+    _write(
+        tmp_path / "b.yml",
+        """\
+enabled: true
+name: dup
+description: deveria ser ignorado
+url: http://127.0.0.1:9002/mcp
+""",
+    )
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.mcps"):
+        specs = load_mcp_specs(tmp_path)
+
+    assert [s.url for s in specs] == ["http://127.0.0.1:9001/mcp"]
+    assert any("duplicate" in r.message.lower() for r in caplog.records)
+
+
+def test_load_specs_skips_non_mapping_root(tmp_path, caplog):
+    _write(tmp_path / "list.yml", "- not\n- a\n- mapping\n")
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.mcps"):
+        assert load_mcp_specs(tmp_path) == []
+    assert any("mapping" in r.message.lower() for r in caplog.records)
