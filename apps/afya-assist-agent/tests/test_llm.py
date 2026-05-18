@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from afya_assist_agent import llm as llm_module
 from afya_assist_agent.config import Settings
 
@@ -20,6 +22,7 @@ def test_build_llm_passes_databricks_params(monkeypatch):
         host="127.0.0.1",
         port=4003,
         log_level="INFO",
+        mcps_dir=Path("/tmp/ignored"),
     )
 
     result = llm_module.build_llm(settings)

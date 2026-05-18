@@ -56,3 +56,23 @@ def test_load_settings_rejects_non_integer_port(monkeypatch):
 
     with pytest.raises(ValueError, match="MCP_AGENT_PORT"):
         load_settings()
+
+
+def test_load_settings_default_mcps_dir(monkeypatch):
+    _set_required(monkeypatch)
+
+    s = load_settings()
+
+    # default aponta para <app_root>/mcps; basta verificar o final do path
+    assert s.mcps_dir.name == "mcps"
+    assert s.mcps_dir.is_absolute()
+
+
+def test_load_settings_mcps_dir_override(monkeypatch, tmp_path):
+    _set_required(monkeypatch)
+    custom = tmp_path / "custom-mcps"
+    monkeypatch.setenv("MCPS_DIR", str(custom))
+
+    s = load_settings()
+
+    assert s.mcps_dir == custom
