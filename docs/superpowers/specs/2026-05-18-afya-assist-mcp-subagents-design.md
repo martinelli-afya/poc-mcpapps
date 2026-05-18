@@ -39,6 +39,7 @@ duas restrições explícitas:
 | Resiliência no startup | Skip + log para todas as falhas | App nunca cai por causa de config errada ou MCP offline. Estado mínimo (zero subagents) é válido. |
 | Lib | `langchain-mcp-adapters` (`MultiServerMCPClient`) | Oficial LangChain, transporte/sessão fora do nosso código, schemas MCP→LangChain automáticos. |
 | Hot-reload | Não | Restart do processo. YAGNI. |
+| Visibilidade externa | Tool MCP única `ask_agent` com **description composta dinamicamente** a partir dos YAMLs carregados | Mantém o contrato "uma porta de entrada, dispatch interno via subagents". Cliente upstream lê a description e sabe que domínios este agent cobre. |
 
 ## 3. Arquitetura
 
@@ -63,12 +64,13 @@ opcionais". `server.py` continua só "FastMCP + tool ask_agent".
 
 ```
 main()
- ├─ load_settings()              → Settings (Databricks + mcps_dir)
- ├─ build_llm(settings)          → ChatOpenAI
- ├─ load_mcp_specs(mcps_dir)     → list[McpSpec]    (síncrono, só disco)
- ├─ build_mcp_subagents(specs)   → list[dict]       (async, conecta MCPs)
- ├─ build_agent(llm, subagents)  → Deep Agent
- └─ FastMCP.run(...)
+ ├─ load_settings()                        → Settings (Databricks + mcps_dir)
+ ├─ build_llm(settings)                    → ChatOpenAI
+ ├─ load_mcp_specs(mcps_dir)               → list[McpSpec]    (síncrono, só disco)
+ ├─ build_mcp_subagents(specs)             → list[dict]       (async, conecta MCPs)
+ ├─ build_ask_agent_description(subagents) → str              (descreve as capacidades atuais)
+ ├─ build_agent(llm, subagents)            → Deep Agent
+ └─ FastMCP.run(...)  (a tool ask_agent recebe a description composta)
 ```
 
 **Decisão de eagerness:** a carga inicial é eager porque a declaração de
@@ -116,6 +118,44 @@ url: http://127.0.0.1:3001/mcp
 # prompt opcional, omitido aqui → usa template default
 # headers opcional, omitido aqui (mcp-forms hoje não pede auth)
 ```
+
+## 4.1 Description dinâmica da tool MCP externa
+
+O afya-assist-agent expõe ao mundo externo **uma única tool MCP**:
+`ask_agent(query: str) -> str`. A `description` dessa tool é composta no
+startup a partir das descriptions dos subagents efetivamente carregados,
+para que um cliente upstream (Inspector, `apps/chat`, outro LLM) veja no
+`tools/list` quais domínios o agent cobre — sem precisar fazer uma tool
+extra de descoberta.
+
+**Formato (≥1 subagent carregado):**
+
+```
+Envia uma pergunta para o Afya Assist Agent. O agent decide internamente
+qual capacidade acionar; chame para qualquer pedido que caia em um dos
+domínios abaixo.
+
+Capacidades disponíveis:
+
+## {subagent.name}
+{subagent.description}
+
+## {outro subagent.name}
+{outro subagent.description}
+```
+
+Cada bloco `## name + description` é construído iterando a lista de
+subagents que sobreviveram ao `build_mcp_subagents`. A description vem
+do YAML, com `.strip()`.
+
+**Formato (0 subagents carregados):**
+
+```
+Envia uma pergunta para o Afya Assist Agent.
+```
+
+(Idêntica à description estática atual — preserva comportamento
+existente quando `mcps/` está vazio ou tudo falhou.)
 
 ## 5. Componentes
 
@@ -168,6 +208,12 @@ def _default_prompt(name: str, description: str) -> str:
 def _expand_env(value: str) -> str | None:
     """Expande ${VAR}. Retorna None se alguma var não existir
     (sinaliza que o spec inteiro deve ser pulado)."""
+
+
+def build_ask_agent_description(subagents: list[dict]) -> str:
+    """Compõe a description externa da tool MCP `ask_agent` a partir dos
+    subagents efetivamente carregados (ver §4.1). Quando a lista está vazia,
+    devolve a description estática mínima."""
 ```
 
 `load_mcp_specs` é síncrono. `build_mcp_subagents` é async.
@@ -203,10 +249,20 @@ def main() -> None:
     logger.info("loaded %d MCP subagent(s): %s",
                 len(subagents), [s["name"] for s in subagents])
 
+    tool_description = build_ask_agent_description(subagents)
     agent = build_agent(llm, subagents=subagents)
-    mcp = create_mcp_server(agent, host=settings.host, port=settings.port)
+    mcp = create_mcp_server(
+        agent,
+        host=settings.host,
+        port=settings.port,
+        tool_description=tool_description,
+    )
     # ... resto igual
 ```
+
+`create_mcp_server` ganha o parâmetro `tool_description: str` e o repassa
+para o decorator: `@mcp.tool(description=tool_description)`. O docstring
+da função `ask_agent` deixa de ser a fonte da description.
 
 ### 5.5 `pyproject.toml`
 
@@ -273,6 +329,10 @@ forma não óbvia. Sem I/O real contra MCP externo.
 | `test_build_subagents_skips_empty_tools` | `get_tools` devolve `[]` → skip | mock |
 | `test_build_subagents_uses_custom_prompt_when_set` | `prompt` no spec → vai em `system_prompt` | mock |
 | `test_build_subagents_uses_default_when_no_prompt` | sem prompt → template default | mock |
+| `test_build_ask_agent_description_empty` | `[]` → string mínima estática (igual à de hoje) | unit puro |
+| `test_build_ask_agent_description_one_subagent` | 1 subagent → header + 1 bloco `## name` com description | unit puro |
+| `test_build_ask_agent_description_multiple` | N subagents → N blocos na ordem em que aparecem | unit puro |
+| `test_build_ask_agent_description_strips_whitespace` | description com `\n\n` no fim do YAML → vai sem trailing whitespace | unit puro |
 
 ### 7.2 `tests/test_agent.py` (novo, pequeno)
 
@@ -283,14 +343,20 @@ forma não óbvia. Sem I/O real contra MCP externo.
 
 Mock em `deepagents.create_deep_agent` via `monkeypatch.setattr`.
 
-### 7.3 `tests/test_config.py` (acréscimo)
+### 7.3 `tests/test_server.py` (acréscimo)
+
+| Teste | Verifica |
+|---|---|
+| `test_create_mcp_server_uses_tool_description` | `create_mcp_server(..., tool_description="X")` faz o `tools/list` do FastMCP devolver `description == "X"` para `ask_agent` |
+
+### 7.4 `tests/test_config.py` (acréscimo)
 
 | Teste | Verifica |
 |---|---|
 | `test_mcps_dir_default` | sem `MCPS_DIR` → `Settings.mcps_dir` aponta para `<app>/mcps` |
 | `test_mcps_dir_override` | `MCPS_DIR=/tmp/x` → `Settings.mcps_dir == Path("/tmp/x")` |
 
-### 7.4 Não testado (deliberado)
+### 7.5 Não testado (deliberado)
 
 - Chamada real à `MultiServerMCPClient.get_tools` (cobertura da lib).
 - Conexão TCP real a um MCP (responsabilidade da lib + I/O caro).
@@ -362,4 +428,7 @@ Cenário realista usando os MCP Apps internos do monorepo.
   silencioso esperado).
 - Com YAML quebrado ou MCP offline: app sobe, log WARN nominal, segue
   funcionando.
+- No MCP Inspector, `tools/list` mostra `ask_agent` com **description
+  composta** listando cada subagent carregado (§4.1). Quando 0
+  subagents, mostra a description estática mínima.
 - `mcps/README.md` explica o formato e mostra exemplo.
