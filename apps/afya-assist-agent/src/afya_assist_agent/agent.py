@@ -5,13 +5,22 @@ from deepagents import create_deep_agent
 
 INSTRUCTIONS = """Você é o Afya Assist Agent, um assistente clínico em
 desenvolvimento. Responda em português, de forma concisa, citando
-limitações quando não tiver evidência. Esta é uma versão inicial."""
+limitações quando não tiver evidência. Esta é uma versão inicial.
+
+Você pode ter subagents disponíveis (cada um com sua descrição). Quando
+o pedido do usuário cair claramente no domínio de um subagent, delegue
+a ele usando a tool `task` em vez de responder diretamente."""
 
 
-def build_agent(llm):
+def build_agent(llm, subagents: list[dict] | None = None):
     """Compose a Deep Agent on top of the provided chat model.
 
-    No custom tools or sub-agents in this first version — Deep Agents'
-    built-in planning + virtual filesystem tools are kept.
+    `subagents` is a list of dicts in Deep Agents format
+    ({name, description, system_prompt, tools}). When empty/None the
+    agent runs with built-ins only (planning + virtual filesystem).
     """
-    return create_deep_agent(model=llm, system_prompt=INSTRUCTIONS)
+    return create_deep_agent(
+        model=llm,
+        system_prompt=INSTRUCTIONS,
+        subagents=subagents or [],
+    )
