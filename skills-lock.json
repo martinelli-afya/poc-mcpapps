@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "mcp-apps-builder": {
+      "source": "mcp-use/mcp-use",
+      "sourceType": "github",
+      "skillPath": "skills/mcp-apps-builder/SKILL.md",
+      "computedHash": "02efecdb86927f61321da1f5e2bc4a725edd1b59ee4c3ed0dfd72283a03a6bef"
+    }
+  }
+}

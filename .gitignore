@@ -8,3 +8,4 @@ bun.lockb.bak
 audit-logs/
 test-results/
 playwright-report/
+/.claire/*
