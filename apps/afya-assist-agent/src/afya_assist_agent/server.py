@@ -22,7 +22,10 @@ async def _ask_agent(query: str, agent) -> str:
         result = await agent.ainvoke(
             {"messages": [{"role": "user", "content": query}]}
         )
-        return result["messages"][-1].content
+        messages = result.get("messages", [])
+        if not messages:
+            raise ValueError("agent returned no messages")
+        return messages[-1].content
     except Exception as e:  # noqa: BLE001 — boundary catch by design
         logger.exception("ask_agent failed")
         return f"[error] {type(e).__name__}: {e}"
@@ -47,7 +50,12 @@ def main() -> None:
     llm = build_llm(settings)
     agent = build_agent(llm)
     mcp = create_mcp_server(agent)
-    logger.info("afya-assist-agent listening on %s:%d/mcp", settings.host, settings.port)
+    logger.info(
+        "afya-assist-agent model=%s listening on %s:%d/mcp",
+        settings.model,
+        settings.host,
+        settings.port,
+    )
     mcp.run(
         transport="streamable-http",
         host=settings.host,

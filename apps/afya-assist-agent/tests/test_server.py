@@ -37,3 +37,13 @@ async def test_ask_agent_returns_error_string_on_exception():
 
     assert result.startswith("[error] RuntimeError")
     assert "boom" in result
+
+
+@pytest.mark.asyncio
+async def test_ask_agent_returns_error_when_agent_emits_no_messages():
+    agent = SimpleNamespace(ainvoke=AsyncMock(return_value={"messages": []}))
+
+    result = await _ask_agent("olá", agent)
+
+    assert result.startswith("[error] ValueError")
+    assert "no messages" in result
