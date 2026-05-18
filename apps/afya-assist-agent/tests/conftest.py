@@ -10,6 +10,7 @@ _ENV_VARS = (
     "MCP_AGENT_HOST",
     "MCP_AGENT_PORT",
     "LOG_LEVEL",
+    "MCPS_DIR",
 )
 
 
