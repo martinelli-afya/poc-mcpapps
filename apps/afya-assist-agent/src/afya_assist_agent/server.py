@@ -25,6 +25,7 @@ async def _ask_agent(query: str, agent) -> str:
     Errors are logged and returned as a `[error] ...` string instead of
     propagating, so a transient failure does not crash the MCP server.
     """
+    logger.info("ask_agent query=%r", query)
     try:
         result = await agent.ainvoke(
             {"messages": [{"role": "user", "content": query}]}
@@ -32,7 +33,9 @@ async def _ask_agent(query: str, agent) -> str:
         messages = result.get("messages", [])
         if not messages:
             raise ValueError("agent returned no messages")
-        return messages[-1].content
+        final = messages[-1].content
+        logger.info("ask_agent response=%r", final)
+        return final
     except Exception as e:  # noqa: BLE001 — boundary catch by design
         logger.exception("ask_agent failed")
         return f"[error] {type(e).__name__}: {e}"

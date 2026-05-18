@@ -197,6 +197,8 @@ async def build_mcp_subagents(specs: list[McpSpec]) -> list[dict]:
         if not tools:
             logger.warning("MCP %s exposes no tools, skipping", spec.name)
             continue
+        for tool in tools:
+            _attach_tool_logging(tool, spec.name)
         prompt = spec.prompt if spec.prompt else _default_prompt(spec.name, spec.description)
         subagents.append(
             {
@@ -207,6 +209,40 @@ async def build_mcp_subagents(specs: list[McpSpec]) -> list[dict]:
             }
         )
     return subagents
+
+
+def _attach_tool_logging(tool, mcp_name: str) -> None:
+    """If *tool* has an async coroutine, wrap it so the request args and
+    the raw response (or raised error) are logged at INFO. Mutates the
+    tool in place; no-op for tools that don't expose `.coroutine`."""
+    original = getattr(tool, "coroutine", None)
+    if original is None:
+        return
+    tool_name = getattr(tool, "name", "<unnamed>")
+
+    async def _logged(*args, **kwargs):
+        logger.info(
+            "MCP[%s] tool=%s request args=%r kwargs=%r",
+            mcp_name,
+            tool_name,
+            args,
+            kwargs,
+        )
+        try:
+            result = await original(*args, **kwargs)
+        except Exception as e:  # noqa: BLE001 — diagnostic boundary
+            logger.warning(
+                "MCP[%s] tool=%s raised %s: %s",
+                mcp_name,
+                tool_name,
+                type(e).__name__,
+                e,
+            )
+            raise
+        logger.info("MCP[%s] tool=%s response=%r", mcp_name, tool_name, result)
+        return result
+
+    tool.coroutine = _logged
 
 
 ASK_AGENT_BASE_DESCRIPTION = "Envia uma pergunta para o Afya Assist Agent."
