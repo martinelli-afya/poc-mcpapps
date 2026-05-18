@@ -31,8 +31,18 @@ async def _ask_agent(query: str, agent) -> str:
         return f"[error] {type(e).__name__}: {e}"
 
 
-def create_mcp_server(agent, *, host: str = "127.0.0.1", port: int = 4003) -> FastMCP:
-    """Create a stateless streamable-http FastMCP exposing `ask_agent`."""
+def create_mcp_server(
+    agent,
+    *,
+    host: str = "127.0.0.1",
+    port: int = 4003,
+    tool_description: str = "Envia uma pergunta para o Afya Assist Agent.",
+) -> FastMCP:
+    """Create a stateless streamable-http FastMCP exposing `ask_agent`.
+
+    `tool_description` is exposed as the MCP-level tool description
+    visible to upstream clients in `tools/list`.
+    """
     mcp = FastMCP(
         "afya-assist-agent",
         stateless_http=True,
@@ -42,9 +52,8 @@ def create_mcp_server(agent, *, host: str = "127.0.0.1", port: int = 4003) -> Fa
         streamable_http_path="/mcp",
     )
 
-    @mcp.tool()
+    @mcp.tool(description=tool_description)
     async def ask_agent(query: str) -> str:
-        """Envia uma pergunta para o Afya Assist Agent e retorna a resposta."""
         return await _ask_agent(query, agent)
 
     return mcp
