@@ -268,21 +268,25 @@ def _spec(name="mcp-x", *, prompt=None, url="http://127.0.0.1:9001/mcp") -> McpS
     )
 
 
-class _FakeClient:
-    """Captures connections dict and serves tools per server name."""
+def _client_factory(responses: dict[str, list]):
+    """Return a fresh client class whose get_tools is backed by *responses*."""
 
-    def __init__(self, connections):
-        self.connections = connections
+    class _Client:
+        def __init__(self, connections):
+            self.connections = connections
 
-    async def get_tools(self, server_name):
-        return _FakeClient.responses[server_name]
+        async def get_tools(self, server_name):
+            return responses[server_name]
+
+    return _Client
 
 
 @pytest.mark.asyncio
 async def test_build_subagents_returns_dicts(monkeypatch):
     fake_tool = SimpleNamespace(name="some_tool")
-    _FakeClient.responses = {"mcp-a": [fake_tool]}
-    monkeypatch.setattr(mcps_module, "MultiServerMCPClient", _FakeClient)
+    monkeypatch.setattr(
+        mcps_module, "MultiServerMCPClient", _client_factory({"mcp-a": [fake_tool]})
+    )
 
     result = await build_mcp_subagents([_spec("mcp-a")])
 
@@ -297,8 +301,9 @@ async def test_build_subagents_returns_dicts(monkeypatch):
 @pytest.mark.asyncio
 async def test_build_subagents_uses_custom_prompt(monkeypatch):
     fake_tool = SimpleNamespace(name="t")
-    _FakeClient.responses = {"mcp-a": [fake_tool]}
-    monkeypatch.setattr(mcps_module, "MultiServerMCPClient", _FakeClient)
+    monkeypatch.setattr(
+        mcps_module, "MultiServerMCPClient", _client_factory({"mcp-a": [fake_tool]})
+    )
 
     result = await build_mcp_subagents([_spec("mcp-a", prompt="prompt customizado")])
 
@@ -325,8 +330,7 @@ async def test_build_subagents_skips_unreachable(monkeypatch, caplog):
 
 @pytest.mark.asyncio
 async def test_build_subagents_skips_empty_tools(monkeypatch, caplog):
-    _FakeClient.responses = {"mcp-a": []}
-    monkeypatch.setattr(mcps_module, "MultiServerMCPClient", _FakeClient)
+    monkeypatch.setattr(mcps_module, "MultiServerMCPClient", _client_factory({"mcp-a": []}))
 
     with caplog.at_level("WARNING", logger="afya_assist_agent.mcps"):
         result = await build_mcp_subagents([_spec("mcp-a")])

@@ -10,6 +10,7 @@ from afya_assist_agent.agent import build_agent
 from afya_assist_agent.config import load_settings
 from afya_assist_agent.llm import build_llm
 from afya_assist_agent.mcps import (
+    ASK_AGENT_BASE_DESCRIPTION,
     build_ask_agent_description,
     build_mcp_subagents,
     load_mcp_specs,
@@ -42,7 +43,7 @@ def create_mcp_server(
     *,
     host: str = "127.0.0.1",
     port: int = 4003,
-    tool_description: str = "Envia uma pergunta para o Afya Assist Agent.",
+    tool_description: str = ASK_AGENT_BASE_DESCRIPTION,
 ) -> FastMCP:
     """Create a stateless streamable-http FastMCP exposing `ask_agent`.
 

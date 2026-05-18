@@ -209,7 +209,7 @@ async def build_mcp_subagents(specs: list[McpSpec]) -> list[dict]:
     return subagents
 
 
-_ASK_AGENT_BASE_DESCRIPTION = "Envia uma pergunta para o Afya Assist Agent."
+ASK_AGENT_BASE_DESCRIPTION = "Envia uma pergunta para o Afya Assist Agent."
 
 _ASK_AGENT_HEADER = (
     "Envia uma pergunta para o Afya Assist Agent. O agent decide "
@@ -227,7 +227,7 @@ def build_ask_agent_description(subagents: list[dict]) -> str:
     the legacy behavior. Spec §4.1.
     """
     if not subagents:
-        return _ASK_AGENT_BASE_DESCRIPTION
+        return ASK_AGENT_BASE_DESCRIPTION
 
     blocks = [
         f"## {sub['name']}\n{sub['description'].strip()}"
