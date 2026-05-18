@@ -30,3 +30,12 @@ def _expand_env(value: str) -> str | None:
     if missing:
         return None
     return result
+
+
+def _default_prompt(name: str, description: str) -> str:
+    """System prompt usado quando o YAML do MCP não traz `prompt:`."""
+    return (
+        f'Você é o subagent "{name}". {description.strip()}\n\n'
+        "Use as tools disponíveis para responder o pedido do orquestrador. "
+        "Seja conciso e devolva o resultado pronto para ele consolidar."
+    )

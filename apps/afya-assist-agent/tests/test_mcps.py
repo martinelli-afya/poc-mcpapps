@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from afya_assist_agent.mcps import _expand_env
+from afya_assist_agent.mcps import _default_prompt, _expand_env
 
 
 def test_expand_env_no_vars():
@@ -27,3 +27,15 @@ def test_expand_env_partial_missing_returns_none(monkeypatch):
     monkeypatch.setenv("PRESENT", "x")
     monkeypatch.delenv("ALSO_MISSING", raising=False)
     assert _expand_env("${PRESENT}-${ALSO_MISSING}") is None
+
+
+def test_default_prompt_contains_name_and_description():
+    p = _default_prompt("mcp-forms", "Faz X com Y.")
+    assert "mcp-forms" in p
+    assert "Faz X com Y." in p
+
+
+def test_default_prompt_strips_description_whitespace():
+    p = _default_prompt("mcp-x", "   linha com padding   \n\n")
+    assert "linha com padding" in p
+    assert "linha com padding   \n\n" not in p
