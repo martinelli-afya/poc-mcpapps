@@ -63,7 +63,9 @@ def load_skill_specs(skills_dir: Path) -> list[SkillSpec]:
 
     paths = sorted(
         p for p in skills_dir.iterdir()
-        if p.is_file() and p.suffix in _MD_SUFFIXES
+        if p.is_file()
+        and p.suffix in _MD_SUFFIXES
+        and p.stem.lower() != "readme"
     )
 
     specs: list[SkillSpec] = []

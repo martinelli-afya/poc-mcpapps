@@ -280,6 +280,25 @@ def test_load_specs_skips_duplicate_name(tmp_path, caplog):
     assert any("duplicate" in r.message.lower() for r in caplog.records)
 
 
+def test_load_specs_ignores_readme(tmp_path, caplog):
+    """README.md in a skills dir is a doc file, not a skill candidate."""
+    _write(tmp_path / "README.md", "# Some doc, no frontmatter\n")
+    _write(tmp_path / "real.md", _VALID_BODY.replace("triagem-clinica", "real"))
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.skills"):
+        specs = load_skill_specs(tmp_path)
+
+    assert [s.name for s in specs] == ["real"]
+    # README must not have triggered any WARNING about frontmatter
+    assert not any("readme" in r.message.lower() for r in caplog.records)
+
+
+def test_load_specs_ignores_readme_case_insensitive(tmp_path):
+    _write(tmp_path / "ReadMe.markdown", "no frontmatter\n")
+
+    assert load_skill_specs(tmp_path) == []
+
+
 def _spec(name: str, content: str | None = None) -> SkillSpec:
     default_content = (
         f"---\nenabled: true\nname: {name}\ndescription: x\n---\n\nbody for {name}\n"
