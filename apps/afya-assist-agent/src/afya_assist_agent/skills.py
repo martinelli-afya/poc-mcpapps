@@ -1,8 +1,11 @@
 """Load skills from flat Markdown files and materialize them for SkillsMiddleware."""
 from __future__ import annotations
 
+import atexit
 import logging
 import re
+import shutil
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -143,3 +146,33 @@ def _parse_skill_file(path: Path) -> SkillSpec | None:
         raw_content=raw,
         source_path=path,
     )
+
+
+def materialize_skills(specs: list[SkillSpec]) -> Path | None:
+    """Write each spec to `<tmpdir>/<name>/SKILL.md` and return the tmpdir.
+
+    Returns None when `specs` is empty. The tmpdir is registered with
+    `atexit` for cleanup at process exit. On any IO failure mid-write,
+    logs ERROR, tears down whatever was created, and returns None — the
+    server keeps running without skills.
+    """
+    if not specs:
+        return None
+
+    tmpdir_str = tempfile.mkdtemp(prefix="afya-skills-")
+    tmpdir = Path(tmpdir_str)
+    atexit.register(shutil.rmtree, tmpdir, ignore_errors=True)
+
+    try:
+        for spec in specs:
+            skill_dir = tmpdir / spec.name
+            skill_dir.mkdir(parents=True, exist_ok=False)
+            (skill_dir / "SKILL.md").write_text(
+                spec.raw_content, encoding="utf-8"
+            )
+    except OSError as e:
+        logger.error("failed to materialize skills under %s: %s", tmpdir, e)
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        return None
+
+    return tmpdir

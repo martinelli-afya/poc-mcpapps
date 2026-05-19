@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import atexit
+import shutil
 from pathlib import Path
 
 import pytest
 
-from afya_assist_agent.skills import SkillSpec, _validate_name, load_skill_specs
+from afya_assist_agent.skills import SkillSpec, _validate_name, load_skill_specs, materialize_skills
 
 
 @pytest.mark.parametrize(
@@ -276,3 +278,67 @@ def test_load_specs_skips_duplicate_name(tmp_path, caplog):
 
     assert [s.name for s in specs] == ["dup"]
     assert any("duplicate" in r.message.lower() for r in caplog.records)
+
+
+def _spec(name: str, content: str | None = None) -> SkillSpec:
+    default_content = (
+        f"---\nenabled: true\nname: {name}\ndescription: x\n---\n\nbody for {name}\n"
+    )
+    return SkillSpec(
+        name=name,
+        description=f"description for {name}",
+        raw_content=content or default_content,
+        source_path=Path(f"/fake/{name}.md"),
+    )
+
+
+def test_materialize_skills_empty_returns_none():
+    assert materialize_skills([]) is None
+
+
+def test_materialize_skills_writes_one_skill_per_dir():
+    spec = _spec("triagem-clinica")
+
+    tmpdir = materialize_skills([spec])
+
+    try:
+        assert tmpdir is not None
+        assert tmpdir.is_dir()
+        skill_md = tmpdir / "triagem-clinica" / "SKILL.md"
+        assert skill_md.is_file()
+        assert skill_md.read_text(encoding="utf-8") == spec.raw_content
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+def test_materialize_skills_writes_multiple():
+    specs = [_spec("a"), _spec("b"), _spec("c")]
+
+    tmpdir = materialize_skills(specs)
+
+    try:
+        assert tmpdir is not None
+        for s in specs:
+            md = tmpdir / s.name / "SKILL.md"
+            assert md.is_file()
+            assert md.read_text(encoding="utf-8") == s.raw_content
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+def test_materialize_skills_registers_atexit_cleanup(monkeypatch):
+    registered: list[tuple] = []
+
+    def fake_register(func, *args, **kwargs):
+        registered.append((func, args, kwargs))
+
+    monkeypatch.setattr(atexit, "register", fake_register)
+
+    tmpdir = materialize_skills([_spec("a")])
+
+    try:
+        assert tmpdir is not None
+        # algum handler aponta para o tmpdir que criamos
+        assert any(tmpdir in call[1] for call in registered)
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
