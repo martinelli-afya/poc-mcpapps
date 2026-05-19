@@ -23,6 +23,7 @@ def test_build_llm_passes_databricks_params(monkeypatch):
         port=4003,
         log_level="INFO",
         mcps_dir=Path("/tmp/ignored"),
+        skills_dir=Path("/tmp/ignored-skills"),
     )
 
     result = llm_module.build_llm(settings)

@@ -76,3 +76,23 @@ def test_load_settings_mcps_dir_override(monkeypatch, tmp_path):
     s = load_settings()
 
     assert s.mcps_dir == custom
+
+
+def test_load_settings_default_skills_dir(monkeypatch):
+    _set_required(monkeypatch)
+
+    s = load_settings()
+
+    # default aponta para <app_root>/skills
+    assert s.skills_dir.name == "skills"
+    assert s.skills_dir.is_absolute()
+
+
+def test_load_settings_skills_dir_override(monkeypatch, tmp_path):
+    _set_required(monkeypatch)
+    custom = tmp_path / "custom-skills"
+    monkeypatch.setenv("SKILLS_DIR", str(custom))
+
+    s = load_settings()
+
+    assert s.skills_dir == custom

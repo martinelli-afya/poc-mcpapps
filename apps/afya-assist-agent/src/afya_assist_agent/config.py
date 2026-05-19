@@ -15,6 +15,7 @@ _REQUIRED = ("DATABRICKS_BASE_URL", "DATABRICKS_TOKEN", "DATABRICKS_MODEL")
 _APP_ROOT = Path(__file__).resolve().parents[2]
 _APP_ENV_FILE = _APP_ROOT / ".env"
 _DEFAULT_MCPS_DIR = _APP_ROOT / "mcps"
+_DEFAULT_SKILLS_DIR = _APP_ROOT / "skills"
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,7 @@ class Settings:
     port: int
     log_level: str
     mcps_dir: Path
+    skills_dir: Path
 
 
 def load_settings() -> Settings:
@@ -45,6 +47,9 @@ def load_settings() -> Settings:
     mcps_dir_raw = os.environ.get("MCPS_DIR")
     mcps_dir = Path(mcps_dir_raw) if mcps_dir_raw else _DEFAULT_MCPS_DIR
 
+    skills_dir_raw = os.environ.get("SKILLS_DIR")
+    skills_dir = Path(skills_dir_raw) if skills_dir_raw else _DEFAULT_SKILLS_DIR
+
     return Settings(
         databricks_base_url=os.environ["DATABRICKS_BASE_URL"],
         databricks_token=os.environ["DATABRICKS_TOKEN"],
@@ -53,4 +58,5 @@ def load_settings() -> Settings:
         port=port,
         log_level=os.environ.get("LOG_LEVEL", "INFO"),
         mcps_dir=mcps_dir,
+        skills_dir=skills_dir,
     )
