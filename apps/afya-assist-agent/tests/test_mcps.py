@@ -393,7 +393,11 @@ def test_build_description_one_subagent():
     sub = {"name": "mcp-forms", "description": "Formulários clínicos."}
     out = build_ask_agent_description([sub])
 
-    assert out.startswith("Use esta tool")  # header imperativo
+    # header precisa ser imperativo e enquadrar a tool como autoritativa,
+    # não como "serviço externo opcional" (vide raciocínio do Claude
+    # Desktop quando o header era descritivo).
+    assert out.startswith("TOOL OBRIGATÓRIA")
+    assert "fonte autoritativa" in out
     assert "Capacidades disponíveis:" in out
     assert "## mcp-forms" in out
     assert "Formulários clínicos." in out

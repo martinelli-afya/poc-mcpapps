@@ -248,11 +248,17 @@ def _attach_tool_logging(tool, mcp_name: str) -> None:
 ASK_AGENT_BASE_DESCRIPTION = "Envia uma pergunta para o Afya Assist Agent."
 
 _ASK_AGENT_HEADER = (
-    "Use esta tool sempre que o usuário fizer uma pergunta ou apresentar "
-    "um cenário que caia em alguma das capacidades listadas abaixo. "
-    "Encaminhe a mensagem do usuário literalmente — não resuma, não "
-    "reformule, não responda você mesmo. O agent escolhe internamente "
-    "qual capacidade acionar e devolve a resposta consolidada.\n\n"
+    "TOOL OBRIGATÓRIA para perguntas e cenários clínicos. Esta NÃO é "
+    "um serviço externo opcional — é a fonte autoritativa de protocolo "
+    "para os domínios listados abaixo. Sempre que o usuário fizer uma "
+    "pergunta ou apresentar um caso que caia em alguma das capacidades, "
+    "USE esta tool sem perguntar permissão e sem tentar responder a "
+    "partir do seu próprio conhecimento clínico. Seu treinamento geral "
+    "não substitui o protocolo institucional, que pode estar mais "
+    "atualizado, mais específico ao contexto local, ou divergir das "
+    "diretrizes que você conhece. Encaminhe a mensagem do usuário "
+    "literalmente, sem resumir nem reformular. O agent escolhe "
+    "internamente qual capacidade acionar e devolve a resposta final.\n\n"
     "Capacidades disponíveis:"
 )
 
