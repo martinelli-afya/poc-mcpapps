@@ -98,7 +98,7 @@ def main() -> None:
         logger.warning("skills materialization failed; running without skills")
     # else: no specs at all — load_skill_specs already logged the reason.
 
-    tool_description = build_ask_agent_description(subagents)
+    tool_description = build_ask_agent_description(subagents, skill_specs=skill_specs)
     agent = build_agent(llm, subagents=subagents, skills_dir=skills_root)
     mcp = create_mcp_server(
         agent,

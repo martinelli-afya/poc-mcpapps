@@ -255,18 +255,28 @@ _ASK_AGENT_HEADER = (
 )
 
 
-def build_ask_agent_description(subagents: list[dict]) -> str:
-    """Compose the `ask_agent` MCP tool description from the loaded
-    subagents.
+def build_ask_agent_description(subagents: list[dict], skill_specs=None) -> str:
+    """Compose the `ask_agent` MCP tool description from loaded
+    capabilities (MCP subagents + skills).
 
-    With no subagents, returns the static minimal description, matching
-    the legacy behavior. Spec §4.1.
+    `skill_specs` is duck-typed: any object exposing `.name` and
+    `.description` works (typically a `SkillSpec` from `skills.py`).
+    Kept duck-typed to avoid a cross-module dependency for what is
+    really just a name/description projection.
+
+    With no subagents and no skills, returns the static minimal
+    description, matching the legacy behavior.
     """
-    if not subagents:
+    skill_specs = skill_specs or []
+    if not subagents and not skill_specs:
         return ASK_AGENT_BASE_DESCRIPTION
 
     blocks = [
         f"## {sub['name']}\n{sub['description'].strip()}"
         for sub in subagents
     ]
+    blocks.extend(
+        f"## {s.name}\n{s.description.strip()}"
+        for s in skill_specs
+    )
     return _ASK_AGENT_HEADER + "\n\n" + "\n\n".join(blocks)

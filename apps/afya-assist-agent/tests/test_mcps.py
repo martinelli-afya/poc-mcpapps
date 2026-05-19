@@ -418,3 +418,37 @@ def test_build_description_strips_trailing_whitespace():
     assert "## x" in out
     assert "com padding" in out
     assert "padding   \n\n" not in out  # foi strip-ado
+
+
+def test_build_description_empty_both_returns_static():
+    assert build_ask_agent_description([], skill_specs=[]) == _BASE_DESC
+    assert build_ask_agent_description([], skill_specs=None) == _BASE_DESC
+
+
+def test_build_description_skills_only():
+    skill = SimpleNamespace(name="triagem", description="Quando triar um paciente.")
+    out = build_ask_agent_description([], skill_specs=[skill])
+
+    assert "Capacidades disponíveis:" in out
+    assert "## triagem" in out
+    assert "Quando triar um paciente." in out
+
+
+def test_build_description_subagents_and_skills_combined():
+    sub = {"name": "mcp-forms", "description": "Formulários."}
+    skill = SimpleNamespace(name="triagem", description="Triagem.")
+    out = build_ask_agent_description([sub], skill_specs=[skill])
+
+    # subagents primeiro, skills depois — preservar a ordem é o contrato
+    pos_sub = out.index("## mcp-forms")
+    pos_skill = out.index("## triagem")
+    assert pos_sub < pos_skill
+
+
+def test_build_description_skill_strips_trailing_whitespace():
+    skill = SimpleNamespace(name="x", description="  padding skill   \n\n")
+    out = build_ask_agent_description([], skill_specs=[skill])
+
+    assert "## x" in out
+    assert "padding skill" in out
+    assert "skill   \n\n" not in out
