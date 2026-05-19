@@ -18,6 +18,7 @@ _MAX_NAME_LEN = 64
 
 _MD_SUFFIXES = {".md", ".markdown"}
 _FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
+# Agent Skills spec maximum for the description shown in the system prompt
 _MAX_DESCRIPTION_LEN = 1024
 
 
@@ -161,7 +162,11 @@ def materialize_skills(specs: list[SkillSpec]) -> Path | None:
     if not specs:
         return None
 
-    tmpdir_str = tempfile.mkdtemp(prefix="afya-skills-")
+    try:
+        tmpdir_str = tempfile.mkdtemp(prefix="afya-skills-")
+    except OSError as e:
+        logger.error("failed to create skills tmpdir: %s", e)
+        return None
     tmpdir = Path(tmpdir_str)
     atexit.register(shutil.rmtree, tmpdir, ignore_errors=True)
 

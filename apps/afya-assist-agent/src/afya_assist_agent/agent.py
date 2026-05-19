@@ -32,7 +32,7 @@ def build_agent(
     and exposes metadata via the system prompt with progressive
     disclosure.
     """
-    kwargs: dict = {
+    kwargs = {
         "model": llm,
         "system_prompt": INSTRUCTIONS,
         "subagents": subagents or [],
