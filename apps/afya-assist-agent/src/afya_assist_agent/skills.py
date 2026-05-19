@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass  # noqa: F401
-from pathlib import Path  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +19,7 @@ def _validate_name(name: str) -> bool:
     """
     if not name or len(name) > _MAX_NAME_LEN:
         return False
+    # regex permits internal hyphens; this guard enforces no consecutive ones
     if "--" in name:
         return False
     return bool(_NAME_RE.match(name))
