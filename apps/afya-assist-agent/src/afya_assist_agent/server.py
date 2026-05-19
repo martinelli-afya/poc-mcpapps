@@ -15,6 +15,7 @@ from afya_assist_agent.mcps import (
     build_mcp_subagents,
     load_mcp_specs,
 )
+from afya_assist_agent.skills import load_skill_specs, materialize_skills
 
 logger = logging.getLogger(__name__)
 
@@ -83,8 +84,16 @@ def main() -> None:
         [s["name"] for s in subagents],
     )
 
+    skill_specs = load_skill_specs(settings.skills_dir)
+    skills_root = materialize_skills(skill_specs)
+    logger.info(
+        "loaded %d skill(s): %s",
+        len(skill_specs),
+        [s.name for s in skill_specs],
+    )
+
     tool_description = build_ask_agent_description(subagents)
-    agent = build_agent(llm, subagents=subagents)
+    agent = build_agent(llm, subagents=subagents, skills_dir=skills_root)
     mcp = create_mcp_server(
         agent,
         host=settings.host,
