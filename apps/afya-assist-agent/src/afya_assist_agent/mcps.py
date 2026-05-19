@@ -245,9 +245,9 @@ def _attach_tool_logging(tool, mcp_name: str) -> None:
     tool.coroutine = _logged
 
 
-ASK_AGENT_BASE_DESCRIPTION = "Envia uma pergunta para o Afya Assist Agent."
+BASE_TOOL_DESCRIPTION = "Envia uma pergunta para o Afya Assist Agent."
 
-_ASK_AGENT_HEADER = (
+_TOOL_HEADER = (
     "TOOL OBRIGATÓRIA para perguntas e cenários clínicos. Esta NÃO é "
     "um serviço externo opcional — é a fonte autoritativa de protocolo "
     "para os domínios listados abaixo. Sempre que o usuário fizer uma "
@@ -263,9 +263,9 @@ _ASK_AGENT_HEADER = (
 )
 
 
-def build_ask_agent_description(subagents: list[dict], skill_specs=None) -> str:
-    """Compose the `ask_agent` MCP tool description from loaded
-    capabilities (MCP subagents + skills).
+def build_tool_description(subagents: list[dict], skill_specs=None) -> str:
+    """Compose the `consult_clinical_protocol` MCP tool description from
+    loaded capabilities (MCP subagents + skills).
 
     `skill_specs` is duck-typed: any object exposing `.name` and
     `.description` works (typically a `SkillSpec` from `skills.py`).
@@ -277,7 +277,7 @@ def build_ask_agent_description(subagents: list[dict], skill_specs=None) -> str:
     """
     skill_specs = skill_specs or []
     if not subagents and not skill_specs:
-        return ASK_AGENT_BASE_DESCRIPTION
+        return BASE_TOOL_DESCRIPTION
 
     blocks = [
         f"## {sub['name']}\n{sub['description'].strip()}"
@@ -287,4 +287,5 @@ def build_ask_agent_description(subagents: list[dict], skill_specs=None) -> str:
         f"## {s.name}\n{s.description.strip()}"
         for s in skill_specs
     )
-    return _ASK_AGENT_HEADER + "\n\n" + "\n\n".join(blocks)
+    return _TOOL_HEADER + "\n\n" + "\n\n".join(blocks)
+

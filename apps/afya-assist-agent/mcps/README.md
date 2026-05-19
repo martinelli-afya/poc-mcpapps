@@ -14,7 +14,7 @@ Adicionar um MCP = criar um arquivo aqui. Remover = apagar o arquivo
 |---|---|---|---|
 | `enabled` | boolean | **sim** | `true` para o MCP ser carregado. Sem default — esquecer = log warn e skip. |
 | `name` | string | sim | Identificador único. Regex `^[a-z0-9][a-z0-9_-]*$`. Vira o nome do subagent. |
-| `description` | string | sim | Frase em PT-BR explicando ao orquestrador *quando* chamar este subagent. Aparece na description da tool `ask_agent` visível ao cliente upstream. |
+| `description` | string | sim | Frase em PT-BR explicando ao orquestrador *quando* chamar este subagent. Aparece na description da tool `consult_clinical_protocol` visível ao cliente upstream. |
 | `url` | string | sim | URL do endpoint MCP (streamable-http). |
 | `prompt` | string (multi-line) | não | System prompt do subagent. Default: template injetando `name` e `description`. |
 | `headers` | map[string,string] | não | Headers HTTP. Valores aceitam `${ENV_VAR}` (sem fallback — env ausente = skip do MCP). |

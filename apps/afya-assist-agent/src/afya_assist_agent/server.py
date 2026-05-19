@@ -12,9 +12,9 @@ from afya_assist_agent.agent import build_agent
 from afya_assist_agent.config import load_settings
 from afya_assist_agent.llm import build_llm
 from afya_assist_agent.mcps import (
-    ASK_AGENT_BASE_DESCRIPTION,
-    build_ask_agent_description,
+    BASE_TOOL_DESCRIPTION,
     build_mcp_subagents,
+    build_tool_description,
     load_mcp_specs,
 )
 from afya_assist_agent.skills import load_skill_specs, materialize_skills
@@ -22,13 +22,13 @@ from afya_assist_agent.skills import load_skill_specs, materialize_skills
 logger = logging.getLogger(__name__)
 
 
-async def _ask_agent(query: str, agent) -> str:
+async def _invoke_agent(query: str, agent) -> str:
     """Invoke the Deep Agent with a single user message and return its final text.
 
     Errors are logged and returned as a `[error] ...` string instead of
     propagating, so a transient failure does not crash the MCP server.
     """
-    logger.info("ask_agent query=%r", query)
+    logger.info("consult_clinical_protocol query=%r", query)
     try:
         result = await agent.ainvoke(
             {"messages": [{"role": "user", "content": query}]}
@@ -37,10 +37,10 @@ async def _ask_agent(query: str, agent) -> str:
         if not messages:
             raise ValueError("agent returned no messages")
         final = messages[-1].content
-        logger.info("ask_agent response=%r", final)
+        logger.info("consult_clinical_protocol response=%r", final)
         return final
     except Exception as e:  # noqa: BLE001 — boundary catch by design
-        logger.exception("ask_agent failed")
+        logger.exception("consult_clinical_protocol failed")
         return f"[error] {type(e).__name__}: {e}"
 
 
@@ -49,9 +49,10 @@ def create_mcp_server(
     *,
     host: str = "127.0.0.1",
     port: int = 4003,
-    tool_description: str = ASK_AGENT_BASE_DESCRIPTION,
+    tool_description: str = BASE_TOOL_DESCRIPTION,
 ) -> FastMCP:
-    """Create a stateless streamable-http FastMCP exposing `ask_agent`.
+    """Create a stateless streamable-http FastMCP exposing
+    `consult_clinical_protocol`.
 
     `tool_description` is exposed as the MCP-level tool description
     visible to upstream clients in `tools/list`.
@@ -66,7 +67,7 @@ def create_mcp_server(
     )
 
     @mcp.tool(description=tool_description)
-    async def ask_agent(
+    async def consult_clinical_protocol(
         query: Annotated[
             str,
             Field(
@@ -80,7 +81,7 @@ def create_mcp_server(
             ),
         ],
     ) -> str:
-        return await _ask_agent(query, agent)
+        return await _invoke_agent(query, agent)
 
     return mcp
 
@@ -113,9 +114,9 @@ def main() -> None:
         logger.warning("skills materialization failed; running without skills")
     # else: no specs at all — load_skill_specs already logged the reason.
 
-    tool_description = build_ask_agent_description(subagents, skill_specs=skill_specs)
+    tool_description = build_tool_description(subagents, skill_specs=skill_specs)
     logger.info(
-        "ask_agent tool description (%d chars):\n%s\n%s\n%s",
+        "consult_clinical_protocol tool description (%d chars):\n%s\n%s\n%s",
         len(tool_description),
         "-" * 72,
         tool_description,

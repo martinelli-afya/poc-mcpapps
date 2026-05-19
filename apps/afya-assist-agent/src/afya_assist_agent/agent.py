@@ -1,4 +1,4 @@
-"""Build the Deep Agent that powers the `ask_agent` MCP tool."""
+"""Build the Deep Agent that powers the `consult_clinical_protocol` MCP tool."""
 from __future__ import annotations
 
 from pathlib import Path

@@ -11,8 +11,8 @@ from afya_assist_agent.mcps import (
     McpSpec,
     _default_prompt,
     _expand_env,
-    build_ask_agent_description,
     build_mcp_subagents,
+    build_tool_description,
     load_mcp_specs,
 )
 
@@ -386,12 +386,12 @@ _BASE_DESC = "Envia uma pergunta para o Afya Assist Agent."
 
 
 def test_build_description_empty_returns_static():
-    assert build_ask_agent_description([]) == _BASE_DESC
+    assert build_tool_description([]) == _BASE_DESC
 
 
 def test_build_description_one_subagent():
     sub = {"name": "mcp-forms", "description": "Formulários clínicos."}
-    out = build_ask_agent_description([sub])
+    out = build_tool_description([sub])
 
     # header precisa ser imperativo e enquadrar a tool como autoritativa,
     # não como "serviço externo opcional" (vide raciocínio do Claude
@@ -408,7 +408,7 @@ def test_build_description_multiple_preserves_order():
         {"name": "mcp-forms", "description": "Formulários."},
         {"name": "mcp-consultations", "description": "Consultas."},
     ]
-    out = build_ask_agent_description(subs)
+    out = build_tool_description(subs)
 
     pos_forms = out.index("## mcp-forms")
     pos_cons = out.index("## mcp-consultations")
@@ -417,7 +417,7 @@ def test_build_description_multiple_preserves_order():
 
 def test_build_description_strips_trailing_whitespace():
     sub = {"name": "x", "description": "  com padding   \n\n"}
-    out = build_ask_agent_description([sub])
+    out = build_tool_description([sub])
 
     assert "## x" in out
     assert "com padding" in out
@@ -425,13 +425,13 @@ def test_build_description_strips_trailing_whitespace():
 
 
 def test_build_description_empty_both_returns_static():
-    assert build_ask_agent_description([], skill_specs=[]) == _BASE_DESC
-    assert build_ask_agent_description([], skill_specs=None) == _BASE_DESC
+    assert build_tool_description([], skill_specs=[]) == _BASE_DESC
+    assert build_tool_description([], skill_specs=None) == _BASE_DESC
 
 
 def test_build_description_skills_only():
     skill = SimpleNamespace(name="triagem", description="Quando triar um paciente.")
-    out = build_ask_agent_description([], skill_specs=[skill])
+    out = build_tool_description([], skill_specs=[skill])
 
     assert "Capacidades disponíveis:" in out
     assert "## triagem" in out
@@ -441,7 +441,7 @@ def test_build_description_skills_only():
 def test_build_description_subagents_and_skills_combined():
     sub = {"name": "mcp-forms", "description": "Formulários."}
     skill = SimpleNamespace(name="triagem", description="Triagem.")
-    out = build_ask_agent_description([sub], skill_specs=[skill])
+    out = build_tool_description([sub], skill_specs=[skill])
 
     # subagents primeiro, skills depois — preservar a ordem é o contrato
     pos_sub = out.index("## mcp-forms")
@@ -451,7 +451,7 @@ def test_build_description_subagents_and_skills_combined():
 
 def test_build_description_skill_strips_trailing_whitespace():
     skill = SimpleNamespace(name="x", description="  padding skill   \n\n")
-    out = build_ask_agent_description([], skill_specs=[skill])
+    out = build_tool_description([], skill_specs=[skill])
 
     assert "## x" in out
     assert "padding skill" in out

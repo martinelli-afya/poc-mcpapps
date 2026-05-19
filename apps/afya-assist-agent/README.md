@@ -1,7 +1,8 @@
 # afya-assist-agent
 
-MCP server em Python (Deep Agents/LangGraph) servindo uma tool `ask_agent` que
-encaminha a pergunta a um Deep Agent rodando sobre o Databricks Model Serving.
+MCP server em Python (Deep Agents/LangGraph) servindo uma tool
+`consult_clinical_protocol` que encaminha a pergunta a um Deep Agent
+rodando sobre o Databricks Model Serving.
 
 > **Importante:** este app **não** faz parte do workspace Bun do monorepo e
 > **não** sobe com `bun run dev` no root. Roda como um processo Python
@@ -77,8 +78,8 @@ Com isso, ao subir o app você deve ver no log:
 loaded 2 MCP subagent(s): ['mcp-consultations', 'mcp-forms']
 ```
 
-E no MCP Inspector, a tool `ask_agent` aparecerá com uma description
-listando esses domínios.
+E no MCP Inspector, a tool `consult_clinical_protocol` aparecerá com
+uma description listando esses domínios.
 
 ## Skills
 
@@ -126,7 +127,7 @@ npx @modelcontextprotocol/inspector http://127.0.0.1:4003/mcp
 
 No Inspector:
 
-1. **Tools → List** → deve aparecer `ask_agent`.
-2. **Tools → Call `ask_agent`** com `{ "query": "olá" }`.
+1. **Tools → List** → deve aparecer `consult_clinical_protocol`.
+2. **Tools → Call `consult_clinical_protocol`** com `{ "query": "olá" }`.
 3. Se as credenciais Databricks forem válidas → texto real do modelo.
 4. Se forem inválidas → string começando com `[error] ...` (servidor **não** cai).
