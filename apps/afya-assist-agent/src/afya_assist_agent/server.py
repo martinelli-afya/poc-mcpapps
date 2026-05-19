@@ -99,6 +99,13 @@ def main() -> None:
     # else: no specs at all — load_skill_specs already logged the reason.
 
     tool_description = build_ask_agent_description(subagents, skill_specs=skill_specs)
+    logger.info(
+        "ask_agent tool description (%d chars):\n%s\n%s\n%s",
+        len(tool_description),
+        "-" * 72,
+        tool_description,
+        "-" * 72,
+    )
     agent = build_agent(llm, subagents=subagents, skills_dir=skills_root)
     mcp = create_mcp_server(
         agent,
