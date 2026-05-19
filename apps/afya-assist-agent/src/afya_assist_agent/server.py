@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import PurePosixPath
 from typing import Annotated
 
 from mcp.server.fastmcp import FastMCP
@@ -36,12 +37,40 @@ async def _invoke_agent(query: str, agent) -> str:
         messages = result.get("messages", [])
         if not messages:
             raise ValueError("agent returned no messages")
+        _log_skill_usage(messages)
         final = messages[-1].content
         logger.info("consult_clinical_protocol response=%r", final)
         return final
     except Exception as e:  # noqa: BLE001 — boundary catch by design
         logger.exception("consult_clinical_protocol failed")
         return f"[error] {type(e).__name__}: {e}"
+
+
+def _log_skill_usage(messages) -> None:
+    """Inspect the agent message history and log each skill the agent
+    decided to consult via progressive disclosure.
+
+    The `SkillsMiddleware` lists each skill at `<tmpdir>/<name>/SKILL.md`
+    in the system prompt; when the agent decides to use a skill it
+    invokes the `read_file` tool on that path. Every matching tool call
+    becomes one INFO log line so operators can trace which skills
+    fired for a given query.
+    """
+    for msg in messages:
+        tool_calls = getattr(msg, "tool_calls", None) or []
+        for call in tool_calls:
+            if not isinstance(call, dict) or call.get("name") != "read_file":
+                continue
+            args = call.get("args") or {}
+            path = args.get("file_path") or args.get("path") or ""
+            if not path or PurePosixPath(path).name != "SKILL.md":
+                continue
+            skill_name = PurePosixPath(path).parent.name
+            logger.info(
+                "consult_clinical_protocol used skill=%s path=%s",
+                skill_name,
+                path,
+            )
 
 
 def create_mcp_server(
