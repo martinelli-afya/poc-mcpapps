@@ -140,6 +140,7 @@ body
 
     with caplog.at_level("WARNING", logger="afya_assist_agent.skills"):
         assert load_skill_specs(tmp_path) == []
+    assert any("enabled" in r.message.lower() for r in caplog.records)
 
 
 def test_load_specs_skips_no_frontmatter(tmp_path, caplog):
@@ -201,7 +202,7 @@ body
 
     with caplog.at_level("WARNING", logger="afya_assist_agent.skills"):
         assert load_skill_specs(tmp_path) == []
-    assert any("name" in r.message.lower() for r in caplog.records)
+    assert any("invalid or missing" in r.message.lower() for r in caplog.records)
 
 
 def test_load_specs_skips_name_filename_mismatch(tmp_path, caplog):
@@ -263,8 +264,9 @@ body
 
 def test_load_specs_skips_duplicate_name(tmp_path, caplog):
     """Dois arquivos com o mesmo stem (`dup.md` e `dup.markdown`) ambos
-    têm `name: dup` legal e bate com seus stems — o segundo a ser visto
-    em ordem alfabética é pulado como duplicata."""
+    têm `name: dup` legal e bate com seus stems. Ordem alfabética por
+    path coloca `dup.markdown` antes de `dup.md` (`.a` < `.m`), então
+    `dup.markdown` é aceito e `dup.md` é pulado como duplicata."""
     body = _VALID_BODY.replace("triagem-clinica", "dup")
     _write(tmp_path / "dup.md", body)
     _write(tmp_path / "dup.markdown", body)
