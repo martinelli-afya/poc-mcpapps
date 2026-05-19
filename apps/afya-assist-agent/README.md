@@ -28,6 +28,7 @@ cp .env.example .env   # preencha DATABRICKS_BASE_URL / TOKEN / MODEL
 | `MCP_AGENT_PORT` | não | `4003` | Porta |
 | `LOG_LEVEL` | não | `INFO` | Nível de log Python |
 | `MCPS_DIR` | não | `./mcps` | Diretório onde o app procura YAMLs descrevendo MCPs externos (ver `mcps/README.md`). |
+| `SKILLS_DIR` | não | `./skills` | Diretório onde o app procura MDs descrevendo skills (ver `skills/README.md`). |
 
 ## Rodar
 
@@ -78,6 +79,35 @@ loaded 2 MCP subagent(s): ['mcp-consultations', 'mcp-forms']
 
 E no MCP Inspector, a tool `ask_agent` aparecerá com uma description
 listando esses domínios.
+
+## Skills
+
+O agent também pode ser estendido com **skills**: instruções e
+workflows declarados em `.md` flat em `skills/`. Cada skill habilitada
+é exposta ao Deep Agent via o `SkillsMiddleware` nativo, com
+progressive disclosure (apenas nome+descrição vão pro system prompt;
+o corpo é lido on-demand pelo agent quando ele decide acionar a skill).
+
+Schema do frontmatter e exemplo: [`skills/README.md`](./skills/README.md).
+
+Exemplo mínimo:
+
+````markdown
+---
+enabled: true
+name: triagem-clinica
+description: Quando o usuário descreve sintomas, organize por sistema.
+---
+
+# Triagem clínica
+...
+````
+
+No log do startup você deve ver:
+
+```
+loaded 1 skill(s): ['triagem-clinica']
+```
 
 ## Testes
 
