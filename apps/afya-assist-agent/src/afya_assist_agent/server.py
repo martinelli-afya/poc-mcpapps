@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Annotated
 
 from mcp.server.fastmcp import FastMCP
+from pydantic import Field
 
 from afya_assist_agent.agent import build_agent
 from afya_assist_agent.config import load_settings
@@ -64,7 +66,20 @@ def create_mcp_server(
     )
 
     @mcp.tool(description=tool_description)
-    async def ask_agent(query: str) -> str:
+    async def ask_agent(
+        query: Annotated[
+            str,
+            Field(
+                description=(
+                    "A pergunta ou cenário do usuário em PT-BR, repassado "
+                    "literalmente ao agente. Preserve TODO o contexto "
+                    "clínico fornecido (queixa, sintomas, sinais vitais, "
+                    "idade, comorbidades, duração, EVA, medicações em uso). "
+                    "Não resuma, não reformule, não responda você mesmo."
+                ),
+            ),
+        ],
+    ) -> str:
         return await _ask_agent(query, agent)
 
     return mcp

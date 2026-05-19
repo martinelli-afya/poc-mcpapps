@@ -63,3 +63,21 @@ async def test_create_mcp_server_uses_custom_tool_description():
     tools = await server.list_tools()
     ask_agent_tool = next(t for t in tools if t.name == "ask_agent")
     assert ask_agent_tool.description == "capacidades custom aqui"
+
+
+@pytest.mark.asyncio
+async def test_ask_agent_query_parameter_has_description():
+    """O input schema do `ask_agent` precisa explicar ao LLM upstream o
+    que mandar no `query` — sem isso, o Claude Desktop tende a resumir
+    ou nem rotear o prompt original."""
+    agent = SimpleNamespace(ainvoke=AsyncMock(return_value={"messages": []}))
+
+    server = create_mcp_server(agent)
+
+    tools = await server.list_tools()
+    ask_agent_tool = next(t for t in tools if t.name == "ask_agent")
+    query_prop = ask_agent_tool.inputSchema["properties"]["query"]
+    assert "description" in query_prop
+    desc = query_prop["description"].lower()
+    assert "literalmente" in desc
+    assert "não resuma" in desc

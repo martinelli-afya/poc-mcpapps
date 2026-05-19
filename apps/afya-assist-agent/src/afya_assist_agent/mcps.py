@@ -248,9 +248,11 @@ def _attach_tool_logging(tool, mcp_name: str) -> None:
 ASK_AGENT_BASE_DESCRIPTION = "Envia uma pergunta para o Afya Assist Agent."
 
 _ASK_AGENT_HEADER = (
-    "Envia uma pergunta para o Afya Assist Agent. O agent decide "
-    "internamente qual capacidade acionar; chame para qualquer pedido "
-    "que caia em um dos domínios abaixo.\n\n"
+    "Use esta tool sempre que o usuário fizer uma pergunta ou apresentar "
+    "um cenário que caia em alguma das capacidades listadas abaixo. "
+    "Encaminhe a mensagem do usuário literalmente — não resuma, não "
+    "reformule, não responda você mesmo. O agent escolhe internamente "
+    "qual capacidade acionar e devolve a resposta consolidada.\n\n"
     "Capacidades disponíveis:"
 )
 
