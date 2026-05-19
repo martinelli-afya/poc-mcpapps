@@ -87,3 +87,190 @@ def test_load_specs_sorts_alphabetically(tmp_path):
     specs = load_skill_specs(tmp_path)
 
     assert [s.name for s in specs] == ["alpha", "zeta"]
+
+
+_DISABLED_BODY = """\
+---
+enabled: false
+name: disabled
+description: should be skipped silently
+---
+
+body
+"""
+
+
+def test_load_specs_skips_disabled(tmp_path):
+    _write(tmp_path / "disabled.md", _DISABLED_BODY)
+
+    assert load_skill_specs(tmp_path) == []
+
+
+def test_load_specs_skips_missing_enabled(tmp_path, caplog):
+    _write(
+        tmp_path / "x.md",
+        """\
+---
+name: x
+description: sem enabled
+---
+
+body
+""",
+    )
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.skills"):
+        assert load_skill_specs(tmp_path) == []
+    assert any("enabled" in r.message.lower() for r in caplog.records)
+
+
+def test_load_specs_skips_invalid_enabled_type(tmp_path, caplog):
+    _write(
+        tmp_path / "x.md",
+        """\
+---
+enabled: "true"
+name: x
+description: enabled is string
+---
+
+body
+""",
+    )
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.skills"):
+        assert load_skill_specs(tmp_path) == []
+
+
+def test_load_specs_skips_no_frontmatter(tmp_path, caplog):
+    _write(tmp_path / "raw.md", "# só body, sem frontmatter\n")
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.skills"):
+        assert load_skill_specs(tmp_path) == []
+    assert any("frontmatter" in r.message.lower() for r in caplog.records)
+
+
+def test_load_specs_skips_malformed_yaml(tmp_path, caplog):
+    _write(
+        tmp_path / "broken.md",
+        """\
+---
+this: is: not: valid: yaml: [
+---
+
+body
+""",
+    )
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.skills"):
+        assert load_skill_specs(tmp_path) == []
+    assert any("malformed" in r.message.lower() for r in caplog.records)
+
+
+def test_load_specs_skips_non_mapping_frontmatter(tmp_path, caplog):
+    _write(
+        tmp_path / "list.md",
+        """\
+---
+- a
+- b
+---
+
+body
+""",
+    )
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.skills"):
+        assert load_skill_specs(tmp_path) == []
+    assert any("mapping" in r.message.lower() for r in caplog.records)
+
+
+def test_load_specs_skips_invalid_name_regex(tmp_path, caplog):
+    _write(
+        tmp_path / "with-upper.md",
+        """\
+---
+enabled: true
+name: With-Upper
+description: nome inválido
+---
+
+body
+""",
+    )
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.skills"):
+        assert load_skill_specs(tmp_path) == []
+    assert any("name" in r.message.lower() for r in caplog.records)
+
+
+def test_load_specs_skips_name_filename_mismatch(tmp_path, caplog):
+    _write(
+        tmp_path / "filename-a.md",
+        """\
+---
+enabled: true
+name: name-b
+description: nome não bate com filename
+---
+
+body
+""",
+    )
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.skills"):
+        assert load_skill_specs(tmp_path) == []
+    assert any("match" in r.message.lower() for r in caplog.records)
+
+
+def test_load_specs_skips_missing_description(tmp_path, caplog):
+    _write(
+        tmp_path / "no-desc.md",
+        """\
+---
+enabled: true
+name: no-desc
+---
+
+body
+""",
+    )
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.skills"):
+        assert load_skill_specs(tmp_path) == []
+    assert any("description" in r.message.lower() for r in caplog.records)
+
+
+def test_load_specs_skips_description_too_long(tmp_path, caplog):
+    long_desc = "x" * 1025
+    _write(
+        tmp_path / "too-long.md",
+        f"""\
+---
+enabled: true
+name: too-long
+description: {long_desc}
+---
+
+body
+""",
+    )
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.skills"):
+        assert load_skill_specs(tmp_path) == []
+    assert any("exceeds" in r.message.lower() for r in caplog.records)
+
+
+def test_load_specs_skips_duplicate_name(tmp_path, caplog):
+    """Dois arquivos com o mesmo stem (`dup.md` e `dup.markdown`) ambos
+    têm `name: dup` legal e bate com seus stems — o segundo a ser visto
+    em ordem alfabética é pulado como duplicata."""
+    body = _VALID_BODY.replace("triagem-clinica", "dup")
+    _write(tmp_path / "dup.md", body)
+    _write(tmp_path / "dup.markdown", body)
+
+    with caplog.at_level("WARNING", logger="afya_assist_agent.skills"):
+        specs = load_skill_specs(tmp_path)
+
+    assert [s.name for s in specs] == ["dup"]
+    assert any("duplicate" in r.message.lower() for r in caplog.records)
