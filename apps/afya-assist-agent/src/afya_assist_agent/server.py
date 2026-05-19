@@ -86,11 +86,17 @@ def main() -> None:
 
     skill_specs = load_skill_specs(settings.skills_dir)
     skills_root = materialize_skills(skill_specs)
-    logger.info(
-        "loaded %d skill(s): %s",
-        len(skill_specs),
-        [s.name for s in skill_specs],
-    )
+    if skills_root is not None:
+        logger.info(
+            "loaded %d skill(s): %s",
+            len(skill_specs),
+            [s.name for s in skill_specs],
+        )
+    elif skill_specs:
+        # specs parsed but materialization failed; materialize_skills
+        # already logged the ERROR with details.
+        logger.warning("skills materialization failed; running without skills")
+    # else: no specs at all — load_skill_specs already logged the reason.
 
     tool_description = build_ask_agent_description(subagents)
     agent = build_agent(llm, subagents=subagents, skills_dir=skills_root)
