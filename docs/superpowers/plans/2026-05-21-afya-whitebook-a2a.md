@@ -10,7 +10,7 @@
 
 **Spec reference:** [docs/superpowers/specs/2026-05-21-afya-whitebook-a2a-design.md](../specs/2026-05-21-afya-whitebook-a2a-design.md)
 
-**A2A SDK API verified against:** `a2a-sdk` v1.0+ (post-migration). Server uses `AgentExecutor` + `TaskUpdater` pattern. Client uses `a2a.client.create_client(url)` returning `Client` with async `send_message(message)` iterator.
+**A2A SDK API verified against:** `a2a-sdk` v1.0.3 (current PyPI, official Google `a2aproject/a2a-python`). Server uses `AgentExecutor` + `TaskUpdater` pattern, app composed manually via Starlette + `create_jsonrpc_routes` + `create_agent_card_routes` (no `A2AStarletteApplication` wrapper). `AgentCard` is **protobuf** — URL goes inside `supported_interfaces=[AgentInterface(url=..., protocol_binding=..., protocol_version=...)]`, not as a top-level field. Use `a2a.helpers.new_text_artifact()` / `new_text_message()` to build payloads (no `TextPart` import). `TaskUpdater.failed()` (past tense), not `.fail()`. Client uses `a2a.client.create_client(url)` returning `Client`; `send_message(SendMessageRequest)` yields `AsyncIterator[StreamResponse]` where each `StreamResponse` is a protobuf with a `oneof` of `task | message | status_update | artifact_update`.
 
 ---
 
@@ -76,10 +76,10 @@ Expected: lockfile updates; `a2a-sdk` and `uvicorn` (and transitive `starlette`/
 - [ ] **Step 3: Confirm imports work**
 
 ```bash
-cd apps/whitebook-agent && uv run python -c "from a2a.server.apps import A2AStarletteApplication; from a2a.server.agent_execution import AgentExecutor; from a2a.types import AgentCard; print('ok')"
+cd apps/whitebook-agent && uv run python -c "from a2a.server.routes import create_jsonrpc_routes, create_agent_card_routes; from a2a.server.agent_execution import AgentExecutor; from a2a.server.tasks import TaskUpdater, InMemoryTaskStore; from a2a.server.request_handlers import DefaultRequestHandler; from a2a.types import AgentCard, AgentInterface, AgentSkill, AgentCapabilities; from a2a.helpers import new_text_artifact, new_text_message; print('ok')"
 ```
 
-Expected: prints `ok`. If `ImportError`, the SDK API moved — open `https://github.com/a2aproject/a2a-python` to find current path and update Tasks 3 and 8 accordingly.
+Expected: prints `ok`. If `ImportError`, the SDK API has moved again — open `https://github.com/a2aproject/a2a-python` to find current paths and report back BLOCKED.
 
 - [ ] **Step 4: Existing tests still pass**
 
@@ -214,7 +214,7 @@ Replace the ENTIRE contents of `apps/whitebook-agent/tests/test_server.py` with:
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -226,7 +226,9 @@ from whitebook_agent.server import (
 
 
 @pytest.mark.asyncio
-async def test_executor_emits_final_text_via_task_updater():
+async def test_executor_emits_final_text_via_task_updater(monkeypatch):
+    """Happy path: start_work → add_artifact(parts derived from final
+    text via new_text_artifact) → complete."""
     agent = SimpleNamespace(
         ainvoke=AsyncMock(
             return_value={
@@ -238,81 +240,70 @@ async def test_executor_emits_final_text_via_task_updater():
         )
     )
     executor = WhitebookExecutor(agent)
-
-    ctx = SimpleNamespace(
-        get_user_input=lambda: "olá",
-        task_id="t1",
-        context_id="c1",
-    )
-    queue = SimpleNamespace()  # TaskUpdater takes the queue but we stub it
+    ctx = SimpleNamespace(get_user_input=lambda: "olá", task_id="t1", context_id="c1")
+    queue = SimpleNamespace()
 
     captured = {}
 
     class FakeUpdater:
         def __init__(self, q, task_id, context_id):
             captured["task_id"] = task_id
-            captured["context_id"] = context_id
         async def start_work(self): captured.setdefault("events", []).append("start")
-        async def add_artifact(self, parts):
+        async def add_artifact(self, parts, name=None, **kw):
             captured.setdefault("events", []).append("artifact")
-            captured["parts"] = parts
+            captured["parts"] = list(parts)
+            captured["artifact_name"] = name
         async def complete(self): captured.setdefault("events", []).append("complete")
-        async def fail(self, message=None):
-            captured.setdefault("events", []).append(("fail", message))
+        async def failed(self, message=None):
+            captured.setdefault("events", []).append(("failed", message))
+        async def cancel(self): pass
 
     import whitebook_agent.server as srv
-    monkey = pytest.MonkeyPatch()
-    monkey.setattr(srv, "TaskUpdater", FakeUpdater)
-    try:
-        await executor.execute(ctx, queue)
-    finally:
-        monkey.undo()
+    monkeypatch.setattr(srv, "TaskUpdater", FakeUpdater)
+    await executor.execute(ctx, queue)
 
     assert captured["events"] == ["start", "artifact", "complete"]
-    # The single artifact part must carry the final text
-    assert any(
-        getattr(getattr(p, "root", None), "text", None) == "resposta final"
-        for p in captured["parts"]
-    )
+    # new_text_artifact puts the text inside parts[0].text (protobuf field)
+    parts = captured["parts"]
+    assert len(parts) >= 1
+    assert any(getattr(p, "text", "") == "resposta final" for p in parts)
     agent.ainvoke.assert_awaited_once_with(
         {"messages": [{"role": "user", "content": "olá"}]}
     )
 
 
 @pytest.mark.asyncio
-async def test_executor_marks_task_failed_on_exception():
+async def test_executor_marks_task_failed_on_exception(monkeypatch):
     agent = SimpleNamespace(ainvoke=AsyncMock(side_effect=RuntimeError("boom")))
     executor = WhitebookExecutor(agent)
     ctx = SimpleNamespace(get_user_input=lambda: "x", task_id="t1", context_id="c1")
     queue = SimpleNamespace()
-
     captured = {}
 
     class FakeUpdater:
         def __init__(self, *a, **kw): pass
         async def start_work(self): captured.setdefault("events", []).append("start")
-        async def add_artifact(self, parts): captured.setdefault("events", []).append("artifact")
+        async def add_artifact(self, parts, name=None, **kw): captured.setdefault("events", []).append("artifact")
         async def complete(self): captured.setdefault("events", []).append("complete")
-        async def fail(self, message=None):
-            captured.setdefault("events", []).append("fail")
-            captured["fail_message"] = message
+        async def failed(self, message=None):
+            captured.setdefault("events", []).append("failed")
+            # message is an a2a protobuf Message; extract text from parts
+            txt_parts = [getattr(p, "text", "") for p in (message.parts if message else [])]
+            captured["fail_text"] = " ".join(t for t in txt_parts if t)
+        async def cancel(self): pass
 
     import whitebook_agent.server as srv
-    monkey = pytest.MonkeyPatch()
-    monkey.setattr(srv, "TaskUpdater", FakeUpdater)
-    try:
-        await executor.execute(ctx, queue)
-    finally:
-        monkey.undo()
+    monkeypatch.setattr(srv, "TaskUpdater", FakeUpdater)
+    await executor.execute(ctx, queue)
 
-    assert "fail" in captured["events"]
+    assert "failed" in captured["events"]
     assert "complete" not in captured["events"]
-    assert "RuntimeError" in (captured.get("fail_message") or "")
-    assert "boom" in (captured.get("fail_message") or "")
+    assert "RuntimeError" in captured["fail_text"]
+    assert "boom" in captured["fail_text"]
 
 
 @pytest.mark.asyncio
-async def test_executor_marks_task_failed_when_agent_emits_no_messages():
+async def test_executor_marks_task_failed_when_agent_emits_no_messages(monkeypatch):
     agent = SimpleNamespace(ainvoke=AsyncMock(return_value={"messages": []}))
     executor = WhitebookExecutor(agent)
     ctx = SimpleNamespace(get_user_input=lambda: "x", task_id="t1", context_id="c1")
@@ -322,24 +313,26 @@ async def test_executor_marks_task_failed_when_agent_emits_no_messages():
     class FakeUpdater:
         def __init__(self, *a, **kw): pass
         async def start_work(self): pass
-        async def add_artifact(self, parts): captured["artifact"] = True
+        async def add_artifact(self, parts, name=None, **kw): captured["artifact"] = True
         async def complete(self): captured["complete"] = True
-        async def fail(self, message=None): captured["fail_message"] = message
+        async def failed(self, message=None):
+            captured["fail_text"] = " ".join(
+                getattr(p, "text", "") for p in (message.parts if message else [])
+            )
+        async def cancel(self): pass
 
     import whitebook_agent.server as srv
-    monkey = pytest.MonkeyPatch()
-    monkey.setattr(srv, "TaskUpdater", FakeUpdater)
-    try:
-        await executor.execute(ctx, queue)
-    finally:
-        monkey.undo()
+    monkeypatch.setattr(srv, "TaskUpdater", FakeUpdater)
+    await executor.execute(ctx, queue)
 
-    assert "ValueError" in (captured.get("fail_message") or "")
-    assert "no messages" in (captured.get("fail_message") or "")
+    assert "ValueError" in captured.get("fail_text", "")
+    assert "no messages" in captured.get("fail_text", "")
     assert "complete" not in captured
 
 
 def test_build_agent_card_publishes_one_skill_with_capability_description():
+    """The Agent Card must declare the consult_clinical_protocol skill
+    and embed the URL via supported_interfaces (v1.0+ protobuf shape)."""
     card = build_agent_card(
         host="127.0.0.1",
         port=4004,
@@ -347,13 +340,16 @@ def test_build_agent_card_publishes_one_skill_with_capability_description():
         skill_specs=[],
     )
     assert card.name == "whitebook-agent"
-    assert card.url == "http://127.0.0.1:4004/"
+    # v1.0+ : url is on AgentInterface inside supported_interfaces
+    assert any(
+        "http://127.0.0.1:4004" in iface.url for iface in card.supported_interfaces
+    )
     assert len(card.skills) == 1
     skill = card.skills[0]
     assert skill.id == "consult_clinical_protocol"
     assert "mcp-forms" in skill.description
     assert "Cálculos." in skill.description
-    assert "TOOL OBRIGATÓRIA" not in skill.description  # neutral, not orchestrator-bait
+    assert "TOOL OBRIGATÓRIA" not in skill.description
 
 
 def test_log_skill_usage_logs_one_line_per_skill_consultation(caplog):
@@ -390,7 +386,7 @@ Replace the ENTIRE contents of `apps/whitebook-agent/src/whitebook_agent/server.
 ```python
 """A2A server exposing the Whitebook Deep Agent.
 
-Publishes:
+Publishes (v1.0+ a2a-sdk shape):
 - GET  /.well-known/agent-card.json   — Agent Card (capabilities discovery)
 - POST /                              — JSON-RPC: message/send, tasks/get, ...
 
@@ -404,18 +400,19 @@ import logging
 from pathlib import PurePosixPath
 
 import uvicorn
+from a2a.helpers import new_text_artifact, new_text_message
 from a2a.server.agent_execution import AgentExecutor, RequestContext
-from a2a.server.apps import A2AStarletteApplication
 from a2a.server.events import EventQueue
 from a2a.server.request_handlers import DefaultRequestHandler
+from a2a.server.routes import create_agent_card_routes, create_jsonrpc_routes
 from a2a.server.tasks import InMemoryTaskStore, TaskUpdater
 from a2a.types import (
     AgentCapabilities,
     AgentCard,
+    AgentInterface,
     AgentSkill,
-    Part,
-    TextPart,
 )
+from starlette.applications import Starlette
 
 from whitebook_agent.agent import build_agent
 from whitebook_agent.config import load_settings
@@ -434,10 +431,10 @@ class WhitebookExecutor(AgentExecutor):
     """Bridges A2A protocol calls into the Deep Agent.
 
     For each `message/send`, drives a Task through its lifecycle via
-    `TaskUpdater`: start_work → add_artifact(final text) → complete.
-    On any error, marks the Task `failed` with a `[error] Type: msg`
-    string in the status message.
-    """
+    `TaskUpdater`: start_work → add_artifact(parts from
+    `new_text_artifact`) → complete. On any error, marks the Task
+    `failed` with a Message containing `[error] Type: msg` (protobuf
+    note: `failed`, not `fail`)."""
 
     def __init__(self, agent) -> None:
         self._agent = agent
@@ -457,11 +454,14 @@ class WhitebookExecutor(AgentExecutor):
             _log_skill_usage(messages)
             final = messages[-1].content
             logger.info("consult_clinical_protocol response=%r", final)
-            await updater.add_artifact(parts=[Part(root=TextPart(text=final))])
+            artifact = new_text_artifact(name="response", text=final)
+            await updater.add_artifact(parts=list(artifact.parts), name="response")
             await updater.complete()
         except Exception as e:  # noqa: BLE001 — boundary catch by design
             logger.exception("consult_clinical_protocol failed")
-            await updater.fail(message=f"[error] {type(e).__name__}: {e}")
+            await updater.failed(
+                message=new_text_message(text=f"[error] {type(e).__name__}: {e}")
+            )
 
     async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:
         # No long-running work to interrupt today — Deep Agent invocations
@@ -498,16 +498,24 @@ def build_agent_card(
     subagents: list[dict],
     skill_specs,
 ) -> AgentCard:
-    """Materialize the Agent Card. The single declared skill
-    (`consult_clinical_protocol`) carries a neutral capability list
-    derived from subagents + skills."""
+    """Materialize the Agent Card (v1.0+ protobuf shape).
+
+    In v1.0+, the agent's URL goes inside `supported_interfaces` (a list
+    of `AgentInterface`), each declaring its `url`, `protocol_binding`
+    and `protocol_version`. AgentCard itself has no top-level `url`."""
     description = build_agent_card_skill_description(subagents, skill_specs=skill_specs)
     return AgentCard(
         name="whitebook-agent",
         description="Agente clínico do whitebook com protocolos institucionais.",
-        url=f"http://{host}:{port}/",
         version="0.1.0",
         capabilities=AgentCapabilities(streaming=False),
+        supported_interfaces=[
+            AgentInterface(
+                url=f"http://{host}:{port}/",
+                protocol_binding="jsonrpc",
+                protocol_version="1.0",
+            )
+        ],
         default_input_modes=["text/plain"],
         default_output_modes=["text/plain"],
         skills=[
@@ -564,8 +572,13 @@ def main() -> None:
     handler = DefaultRequestHandler(
         agent_executor=WhitebookExecutor(agent),
         task_store=InMemoryTaskStore(),
+        agent_card=card,
     )
-    app = A2AStarletteApplication(agent_card=card, http_handler=handler)
+    routes = (
+        create_jsonrpc_routes(handler, rpc_url="/")
+        + create_agent_card_routes(card)
+    )
+    app = Starlette(routes=routes)
 
     logger.info(
         "whitebook-agent model=%s listening on %s:%d (A2A)",
@@ -574,10 +587,18 @@ def main() -> None:
         settings.port,
     )
     try:
-        uvicorn.run(app.build(), host=settings.host, port=settings.port)
+        uvicorn.run(app, host=settings.host, port=settings.port)
     except KeyboardInterrupt:
         logger.info("whitebook-agent shutting down")
 ```
+
+**SDK API NOTES (v1.0.3):**
+- No `A2AStarletteApplication` — compose Starlette manually via `create_jsonrpc_routes` + `create_agent_card_routes`.
+- `DefaultRequestHandler` ctor takes `agent_card=` (required in v1.0+).
+- `AgentCard.url` is gone — use `supported_interfaces=[AgentInterface(url=..., protocol_binding="jsonrpc", protocol_version="1.0")]`.
+- `TaskUpdater.failed(...)` is the verb (past tense), not `fail()`.
+- `add_artifact(parts=..., name=...)` — `parts` is a list of `Part` protobufs (we get them from `new_text_artifact(...)`.parts).
+- The `failed()` and `cancel()` methods both take an optional `message: a2a_pb2.Message` — build via `new_text_message(text=...)`.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
@@ -673,27 +694,43 @@ Em outro terminal, com o servidor rodando:
 ```bash
 # 1. Agent Card (descoberta)
 curl http://127.0.0.1:4004/.well-known/agent-card.json | jq
-
-# 2. Mandar uma mensagem A2A (JSON-RPC)
-curl -X POST http://127.0.0.1:4004/ \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "jsonrpc": "2.0",
-    "id": 1,
-    "method": "message/send",
-    "params": {
-      "message": {
-        "role": "user",
-        "parts": [{"kind": "text", "text": "olá"}]
-      },
-      "configuration": {"blocking": true}
-    }
-  }' | jq
 ```
 
-Resposta esperada: `result.status.state == "completed"` e o texto final
-do agente em `result.artifacts[0].parts[0].text` (ou `[error] ...` se
-credenciais Databricks forem inválidas).
+Esperado: JSON com `name=whitebook-agent`, `skills[0].id=consult_clinical_protocol`
+e `supportedInterfaces[0].url` apontando para `http://127.0.0.1:4004/`.
+
+```bash
+# 2. Mandar uma mensagem usando o cliente Python do a2a-sdk
+#    (mais robusto do que montar JSON-RPC à mão, já que o shape do
+#    protobuf JSON pode variar entre versões).
+uv run python -c "
+import asyncio
+from a2a.client import create_client
+from a2a.helpers import new_text_message
+from a2a.types import SendMessageRequest, TaskState
+
+async def main():
+    client = await create_client('http://127.0.0.1:4004/')
+    req = SendMessageRequest(message=new_text_message(text='olá'))
+    async for resp in client.send_message(req):
+        if resp.HasField('task'):
+            print('task.state =', resp.task.status.state)
+            for art in resp.task.artifacts:
+                for p in art.parts:
+                    print('artifact text:', p.text)
+            break
+        elif resp.HasField('message'):
+            for p in resp.message.parts:
+                print('message text:', p.text)
+            break
+
+asyncio.run(main())
+"
+```
+
+Resposta esperada: `task.state = TASK_STATE_COMPLETED` (ou
+`TASK_STATE_FAILED` se credenciais Databricks forem inválidas, com o
+`[error] ...` no `task.status.message`).
 ````
 
 - [ ] **Step 6: Run tests + lint**
@@ -734,26 +771,38 @@ Expected: log line `whitebook-agent model=... listening on 127.0.0.1:4004 (A2A)`
 In a second terminal:
 
 ```bash
-curl -s http://127.0.0.1:4004/.well-known/agent-card.json | jq '{name, url, skills: [.skills[].id]}'
+curl -s http://127.0.0.1:4004/.well-known/agent-card.json | jq '{name, skills: [.skills[].id], interfaces: [.supportedInterfaces[].url]}'
 ```
 
-Expected: JSON with `name=whitebook-agent`, `url=http://127.0.0.1:4004/`, and `skills` containing `"consult_clinical_protocol"`.
+Expected: JSON with `name=whitebook-agent`, `skills` containing `"consult_clinical_protocol"`, and at least one entry in `supportedInterfaces[].url` pointing at `http://127.0.0.1:4004/`.
 
-- [ ] **Step 3: Send a message via JSON-RPC**
+- [ ] **Step 3: Send a message via the a2a-sdk Python client**
+
+The v1.0+ a2a-sdk uses protobuf-encoded JSON-RPC payloads, so the safest smoke test is via the Python client instead of hand-built curl JSON:
 
 ```bash
-curl -sS -X POST http://127.0.0.1:4004/ \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "jsonrpc":"2.0","id":1,"method":"message/send",
-    "params":{
-      "message":{"role":"user","parts":[{"kind":"text","text":"olá"}]},
-      "configuration":{"blocking":true}
-    }
-  }' | jq '.result.status.state, .result.artifacts[0].parts[0].text'
+cd apps/whitebook-agent && uv run python -c "
+import asyncio
+from a2a.client import create_client
+from a2a.helpers import new_text_message
+from a2a.types import SendMessageRequest
+
+async def main():
+    client = await create_client('http://127.0.0.1:4004/')
+    req = SendMessageRequest(message=new_text_message(text='olá'))
+    async for resp in client.send_message(req):
+        if resp.HasField('task'):
+            print('state =', resp.task.status.state)
+            for art in resp.task.artifacts:
+                for p in art.parts:
+                    print('text:', p.text)
+            break
+
+asyncio.run(main())
+"
 ```
 
-Expected: `"completed"` and a text reply (or `"failed"` with a `[error] ...` status message if Databricks creds are invalid — that's still a passing smoke test for the transport).
+Expected: `state = TASK_STATE_COMPLETED` (or `TASK_STATE_FAILED` with a `[error] ...` in the status message — still a passing smoke test for the transport).
 
 - [ ] **Step 4: Stop whitebook** (Ctrl-C).
 
@@ -1411,25 +1460,28 @@ async def test_send_message_tool_returns_final_text(monkeypatch):
         AsyncMock(return_value=SimpleNamespace(skills=[])),
     )
 
-    # Stub the client: send_message yields one (task, update) tuple
-    # whose task is completed with the expected text.
-    task = SimpleNamespace(
-        id="t1",
-        status=SimpleNamespace(state="completed", message=None),
+    # Stub the client: send_message yields one StreamResponse whose
+    # `task` field is a completed Task with the expected text.
+    from a2a.types import TaskState
+
+    def _has_field(field):
+        return lambda name: name == field
+
+    completed_task = SimpleNamespace(
+        status=SimpleNamespace(state=TaskState.TASK_STATE_COMPLETED, message=None),
         artifacts=[
-            SimpleNamespace(parts=[
-                SimpleNamespace(root=SimpleNamespace(text="resposta clínica"))
-            ])
+            SimpleNamespace(parts=[SimpleNamespace(text="resposta clínica")])
         ],
     )
-
-    async def fake_send_message(message, configuration=None):
-        yield (task, None)
-
-    fake_client = SimpleNamespace(
-        send_message=fake_send_message,
-        close=AsyncMock(),
+    stream_response = SimpleNamespace(
+        task=completed_task,
+        HasField=_has_field("task"),
     )
+
+    async def fake_send_message(request):
+        yield stream_response
+
+    fake_client = SimpleNamespace(send_message=fake_send_message, close=AsyncMock())
     monkeypatch.setattr(a2a_module, "_create_client", AsyncMock(return_value=fake_client))
 
     [sub] = await a2a_module.build_a2a_subagents([spec], request_timeout_s=10)
@@ -1450,14 +1502,27 @@ async def test_send_message_tool_returns_error_string_on_failed_task(monkeypatch
         AsyncMock(return_value=SimpleNamespace(skills=[])),
     )
 
+    from a2a.types import TaskState
+
     failed_task = SimpleNamespace(
-        id="t1",
-        status=SimpleNamespace(state="failed", message="[error] RuntimeError: boom"),
+        status=SimpleNamespace(
+            state=TaskState.TASK_STATE_FAILED,
+            message=SimpleNamespace(
+                parts=[SimpleNamespace(text="[error] RuntimeError: boom")]
+            ),
+            HasField=lambda name: name == "message",
+        ),
         artifacts=[],
     )
+    # The status object needs its OWN HasField because the code calls
+    # `task.status.HasField("message")`. Attach via the inline lambda above.
+    stream_response = SimpleNamespace(
+        task=failed_task,
+        HasField=lambda name: name == "task",
+    )
 
-    async def fake_send_message(message, configuration=None):
-        yield (failed_task, None)
+    async def fake_send_message(request):
+        yield stream_response
 
     fake_client = SimpleNamespace(send_message=fake_send_message, close=AsyncMock())
     monkeypatch.setattr(a2a_module, "_create_client", AsyncMock(return_value=fake_client))
@@ -1479,9 +1544,9 @@ async def test_send_message_tool_returns_error_on_client_exception(monkeypatch):
         AsyncMock(return_value=SimpleNamespace(skills=[])),
     )
 
-    async def boom_send(*a, **kw):
+    async def boom_send(request):
         raise ConnectionError("network down")
-        yield  # unreachable; needed to make this a generator
+        yield  # unreachable; keeps this a valid async generator
 
     fake_client = SimpleNamespace(send_message=boom_send, close=AsyncMock())
     monkeypatch.setattr(a2a_module, "_create_client", AsyncMock(return_value=fake_client))
@@ -1507,36 +1572,33 @@ Append to `apps/afya-assist-agent/src/afya_assist_agent/a2a.py`:
 ```python
 import httpx
 from a2a.client import create_client
-from a2a.types import (
-    AgentCard,
-    Message,
-    MessageSendConfiguration,
-    Part,
-    Role,
-    TextPart,
-)
+from a2a.helpers import new_text_message
+from a2a.types import AgentCard, SendMessageRequest, TaskState
 from langchain_core.tools import tool as lc_tool
 
 
 async def _fetch_agent_card(url: str, headers: dict[str, str], timeout_s: int) -> AgentCard:
     """GET the Agent Card from `{url}/.well-known/agent-card.json` and
-    parse it via the a2a-sdk type. Raises on network/parse failure —
-    `build_a2a_subagents` catches at the boundary."""
+    parse it via the a2a-sdk protobuf type. Raises on network/parse
+    failure — `build_a2a_subagents` catches at the boundary."""
     well_known = url.rstrip("/") + "/.well-known/agent-card.json"
     async with httpx.AsyncClient(timeout=timeout_s, headers=headers) as http:
         resp = await http.get(well_known)
         resp.raise_for_status()
-        return AgentCard.model_validate(resp.json())
+        # Card is published as protobuf JSON; AgentCard is a protobuf
+        # message — parse with Protobuf JSON parser.
+        from google.protobuf.json_format import Parse  # transitively available
+        return Parse(resp.text, AgentCard())
 
 
 async def _create_client(url: str, headers: dict[str, str]):
     """Thin wrapper around a2a.client.create_client so tests can patch
-    it without touching the upstream API. Headers go via the underlying
-    httpx client when the SDK supports it; if not, they're a no-op for
-    auth-less local development."""
-    # NOTE: header propagation may require a custom httpx.AsyncClient
-    # depending on a2a-sdk version. For v1.0+, create_client accepts an
-    # `httpx_client` kwarg. Verify against the pinned SDK.
+    it without touching the upstream API.
+
+    NOTE: header propagation may need a custom httpx client; for the
+    local POC where afya↔whitebook talks on loopback without auth,
+    headers go unused. If we add auth later we'll pass them via
+    `resolver_http_kwargs=` and a configured client."""
     return await create_client(url)
 
 
@@ -1592,8 +1654,13 @@ async def build_a2a_subagents(
 
 
 def _make_send_message_tool(*, agent_name: str, url: str, headers: dict[str, str], timeout_s: int):
-    """Build a LangChain tool whose `.coroutine` sends a single A2A
-    message and returns the final text (or `[error] ...`)."""
+    """Build a LangChain tool whose `.coroutine` sends one A2A message
+    and returns the final text (or `[error] ...`).
+
+    Iterates over `client.send_message(SendMessageRequest)` which yields
+    `StreamResponse` protobufs (oneof: task / message / status_update /
+    artifact_update). We stop when we see a terminal Task or a direct
+    Message response."""
 
     @lc_tool("send_message")
     async def send_message(query: str) -> str:
@@ -1606,40 +1673,40 @@ def _make_send_message_tool(*, agent_name: str, url: str, headers: dict[str, str
             return f"[error] {type(e).__name__}: {e}"
 
         try:
-            message = Message(
-                role=Role.user,
-                parts=[Part(root=TextPart(text=query))],
-            )
-            config = MessageSendConfiguration(
-                accepted_output_modes=["text/plain"],
-                blocking=True,
-            )
+            request = SendMessageRequest(message=new_text_message(text=query))
             final_text: str | None = None
             error_text: str | None = None
-            async for event in client.send_message(message, configuration=config):
-                task, _update = event if isinstance(event, tuple) else (None, None)
-                if task is None:
-                    # Direct Message response (non-task) — extract text.
-                    parts = getattr(event, "parts", []) or []
-                    for p in parts:
-                        text = getattr(getattr(p, "root", None), "text", None)
+            async for stream_response in client.send_message(request):
+                # StreamResponse has a oneof: task | message | status_update | artifact_update.
+                if stream_response.HasField("task"):
+                    task = stream_response.task
+                    state = task.status.state
+                    if state == TaskState.TASK_STATE_FAILED:
+                        msg_parts = (task.status.message.parts
+                                     if task.status.HasField("message") else [])
+                        msg_text = " ".join(
+                            getattr(p, "text", "") for p in msg_parts
+                        ).strip()
+                        error_text = msg_text if msg_text.startswith("[error]") else (
+                            f"[error] {msg_text}" if msg_text else "[error] task failed"
+                        )
+                        break
+                    if state == TaskState.TASK_STATE_CANCELED:
+                        error_text = "[error] task canceled"
+                        break
+                    if state == TaskState.TASK_STATE_COMPLETED:
+                        for artifact in task.artifacts:
+                            for p in artifact.parts:
+                                text = getattr(p, "text", "")
+                                if text:
+                                    final_text = text
+                        break
+                elif stream_response.HasField("message"):
+                    # Direct Message response (no Task lifecycle).
+                    for p in stream_response.message.parts:
+                        text = getattr(p, "text", "")
                         if text:
                             final_text = text
-                    continue
-                state = getattr(getattr(task, "status", None), "state", None)
-                if state == "failed":
-                    msg = getattr(task.status, "message", None) or "task failed"
-                    error_text = msg if str(msg).startswith("[error]") else f"[error] {msg}"
-                    break
-                if state == "canceled":
-                    error_text = "[error] task canceled"
-                    break
-                if state == "completed":
-                    for artifact in (task.artifacts or []):
-                        for p in (artifact.parts or []):
-                            text = getattr(getattr(p, "root", None), "text", None)
-                            if text:
-                                final_text = text
                     break
             result = error_text or final_text or "[error] no response from remote agent"
         except Exception as e:  # noqa: BLE001 — external boundary
@@ -1649,7 +1716,9 @@ def _make_send_message_tool(*, agent_name: str, url: str, headers: dict[str, str
             close = getattr(client, "close", None)
             if close is not None:
                 try:
-                    await close()
+                    close_result = close()
+                    if hasattr(close_result, "__await__"):
+                        await close_result
                 except Exception:  # noqa: BLE001
                     pass
 
@@ -1658,6 +1727,12 @@ def _make_send_message_tool(*, agent_name: str, url: str, headers: dict[str, str
 
     return send_message
 ```
+
+**SDK API NOTES (v1.0.3, client side):**
+- `Client.send_message(request: SendMessageRequest)` returns `AsyncIterator[StreamResponse]`. Each `StreamResponse` is a protobuf with a `oneof` — check via `HasField("task")` / `HasField("message")` / etc.
+- `TaskState` is a protobuf enum: `TASK_STATE_COMPLETED`, `TASK_STATE_FAILED`, `TASK_STATE_CANCELED`, `TASK_STATE_WORKING`, etc.
+- `Part` (protobuf) has direct fields `text`, `data`, `url`, etc. (oneof) — access via `p.text` directly.
+- `Client.close()` may be sync or async depending on transport — guard with `inspect`/`hasattr __await__`.
 
 - [ ] **Step 4: Run tests to verify pass**
 

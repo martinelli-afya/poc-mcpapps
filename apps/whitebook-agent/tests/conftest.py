@@ -25,7 +25,7 @@ def isolate_env(monkeypatch, tmp_path):
     re-populate variables we just cleared.
     """
     monkeypatch.setattr(
-        "afya_assist_agent.config._APP_ENV_FILE", tmp_path / ".env"
+        "whitebook_agent.config._APP_ENV_FILE", tmp_path / ".env"
     )
     for var in _ENV_VARS:
         monkeypatch.delenv(var, raising=False)

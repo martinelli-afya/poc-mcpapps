@@ -96,36 +96,41 @@ Pontos-chave:
 3. um `A2AStarletteApplication` que serve
    `/.well-known/agent-card.json` + JSON-RPC em `/`.
 
-Esqueleto (nomes exatos a confirmar contra a versão pinada do
-`a2a-sdk` no momento da implementação):
+Esqueleto (verificado contra `a2a-sdk` v1.0.3):
 
 ```python
 # apps/whitebook-agent/src/whitebook_agent/server.py
+from a2a.helpers import new_text_artifact, new_text_message
 from a2a.server.agent_execution import AgentExecutor, RequestContext
-from a2a.server.apps import A2AStarletteApplication
 from a2a.server.events import EventQueue
 from a2a.server.request_handlers import DefaultRequestHandler
-from a2a.server.tasks import InMemoryTaskStore
-from a2a.types import AgentCard, AgentCapabilities, AgentSkill
+from a2a.server.routes import create_agent_card_routes, create_jsonrpc_routes
+from a2a.server.tasks import InMemoryTaskStore, TaskUpdater
+from a2a.types import AgentCard, AgentCapabilities, AgentInterface, AgentSkill
+from starlette.applications import Starlette
 import uvicorn
 
 class WhitebookExecutor(AgentExecutor):
     def __init__(self, agent): self._agent = agent
 
     async def execute(self, ctx: RequestContext, queue: EventQueue) -> None:
-        query = ctx.get_user_input()
+        updater = TaskUpdater(queue, ctx.task_id, ctx.context_id)
+        await updater.start_work()
         try:
             result = await self._agent.ainvoke(
-                {"messages": [{"role": "user", "content": query}]}
+                {"messages": [{"role": "user", "content": ctx.get_user_input()}]}
             )
             final = result["messages"][-1].content
-            await queue.enqueue_event(new_agent_text_message(final))
+            artifact = new_text_artifact(name="response", text=final)
+            await updater.add_artifact(parts=list(artifact.parts), name="response")
+            await updater.complete()
         except Exception as e:
-            await queue.enqueue_event(
-                new_agent_text_message(f"[error] {type(e).__name__}: {e}")
+            await updater.failed(
+                message=new_text_message(text=f"[error] {type(e).__name__}: {e}")
             )
 
-    async def cancel(self, ctx, queue): pass
+    async def cancel(self, ctx, queue):
+        await TaskUpdater(queue, ctx.task_id, ctx.context_id).cancel()
 
 def main() -> None:
     settings = load_settings()
@@ -146,12 +151,20 @@ def main() -> None:
         subagents, skill_specs=skill_specs
     )
 
+    # v1.0+: AgentCard é protobuf; URL vai em supported_interfaces,
+    # não como campo top-level.
     card = AgentCard(
         name="whitebook-agent",
         description="Agente clínico do whitebook com protocolos institucionais.",
-        url=f"http://{settings.host}:{settings.port}/",
         version="0.1.0",
         capabilities=AgentCapabilities(streaming=False),
+        supported_interfaces=[
+            AgentInterface(
+                url=f"http://{settings.host}:{settings.port}/",
+                protocol_binding="jsonrpc",
+                protocol_version="1.0",
+            )
+        ],
         default_input_modes=["text/plain"],
         default_output_modes=["text/plain"],
         skills=[AgentSkill(
@@ -164,10 +177,21 @@ def main() -> None:
     handler = DefaultRequestHandler(
         agent_executor=WhitebookExecutor(agent),
         task_store=InMemoryTaskStore(),
+        agent_card=card,
     )
-    app = A2AStarletteApplication(agent_card=card, http_handler=handler)
-    uvicorn.run(app.build(), host=settings.host, port=settings.port)
+    routes = create_jsonrpc_routes(handler, rpc_url="/") + create_agent_card_routes(card)
+    app = Starlette(routes=routes)
+    uvicorn.run(app, host=settings.host, port=settings.port)
 ```
+
+**v1.0.3 vs context7 doc:** o context7 mostrava um wrapper
+`A2AStarletteApplication` que **não existe** na versão pinada. A v1.0+
+expõe funções `create_*_routes` que retornam `starlette.Route` e você
+monta a app Starlette manualmente. `TaskUpdater` também trocou:
+`failed()` (passado, não `fail()`), e helpers `new_text_artifact()` /
+`new_text_message()` substituem `Part(root=TextPart(text=...))`.
+`AgentCard` agora é protobuf — kwargs funcionam, mas a URL vai em
+`supported_interfaces`.
 
 ### Arquivos quase inalterados
 
@@ -388,7 +412,7 @@ afya-assist-agent (4003)
      a2a-sdk client → POST http://127.0.0.1:4004/   (JSON-RPC message/send)
        │
        ▼                                              whitebook-agent (4004)
-     [A2AStarletteApplication]                        │
+     [Starlette + a2a-sdk routes]                     │
        │                                              ▼
        │                          WhitebookExecutor.execute(ctx, queue)
        │                          → agent.ainvoke({messages:[{user:query}]})
@@ -421,7 +445,8 @@ viram texto de erro no nível de tool/Task.
 ### `apps/whitebook-agent/`
 
 - `src/whitebook_agent/server.py` — reescrito (FastMCP →
-  `A2AStarletteApplication` + `AgentExecutor`)
+  Starlette + `create_jsonrpc_routes` + `create_agent_card_routes` +
+  `AgentExecutor`)
 - `src/whitebook_agent/mcps.py` — adicionar
   `build_agent_card_skill_description(...)` (paralela a
   `build_tool_description`, sem o header de orquestrador)
