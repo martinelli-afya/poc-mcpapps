@@ -592,13 +592,22 @@ def main() -> None:
         logger.info("whitebook-agent shutting down")
 ```
 
-**SDK API NOTES (v1.0.3):**
+**SDK API NOTES (v1.0.3) — discovered during T5 smoke testing:**
 - No `A2AStarletteApplication` — compose Starlette manually via `create_jsonrpc_routes` + `create_agent_card_routes`.
 - `DefaultRequestHandler` ctor takes `agent_card=` (required in v1.0+).
-- `AgentCard.url` is gone — use `supported_interfaces=[AgentInterface(url=..., protocol_binding="jsonrpc", protocol_version="1.0")]`.
+- `AgentCard.url` is gone — use `supported_interfaces=[AgentInterface(url=..., protocol_binding="JSONRPC", protocol_version="1.0")]`. **`protocol_binding` must be UPPERCASE `"JSONRPC"`** (matches `TransportProtocol.JSONRPC.value` enum in `a2a.utils.constants`); lowercase fails with `ValueError: no compatible transports found` on the client side.
 - `TaskUpdater.failed(...)` is the verb (past tense), not `fail()`.
 - `add_artifact(parts=..., name=...)` — `parts` is a list of `Part` protobufs (we get them from `new_text_artifact(...)`.parts).
 - The `failed()` and `cancel()` methods both take an optional `message: a2a_pb2.Message` — build via `new_text_message(text=...)`.
+- **The executor MUST enqueue a Task event before any `TaskUpdater` status update.** Pattern:
+  ```python
+  task = context.current_task or new_task_from_user_message(context.message)
+  await event_queue.enqueue_event(task)
+  updater = TaskUpdater(event_queue, task.id, task.context_id)
+  await updater.start_work()
+  ```
+  Without the explicit `enqueue_event(task)`, the framework's `_handle_task_modification_event` raises `InvalidAgentResponseError: Agent should enqueue Task before TaskStatusUpdateEvent event`.
+- **Client side:** `new_text_message(text=...)` defaults `role=ROLE_AGENT`. When *sending* a message from the client, pass `role=Role.ROLE_USER` explicitly, otherwise the server rejects with `InternalError: Message must be from a user`.
 
 - [ ] **Step 4: Run tests to verify they pass**
 

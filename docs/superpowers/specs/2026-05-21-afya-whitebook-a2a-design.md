@@ -191,7 +191,15 @@ monta a app Starlette manualmente. `TaskUpdater` também trocou:
 `failed()` (passado, não `fail()`), e helpers `new_text_artifact()` /
 `new_text_message()` substituem `Part(root=TextPart(text=...))`.
 `AgentCard` agora é protobuf — kwargs funcionam, mas a URL vai em
-`supported_interfaces`.
+`supported_interfaces`. **Detalhes descobertos durante o smoke test
+T5:** (1) `protocol_binding` precisa ser uppercase `"JSONRPC"` (case-
+sensitive — bate com `TransportProtocol.JSONRPC.value`); (2) o executor
+deve enfileirar um Task event ANTES de qualquer status update via
+`event_queue.enqueue_event(task)` (use `context.current_task` ou
+`new_task_from_user_message(context.message)`); (3) no lado cliente,
+`new_text_message` defaulta `role=ROLE_AGENT` — passar
+`role=Role.ROLE_USER` explicitamente ao enviar (senão server rejeita
+com "Message must be from a user").
 
 ### Arquivos quase inalterados
 

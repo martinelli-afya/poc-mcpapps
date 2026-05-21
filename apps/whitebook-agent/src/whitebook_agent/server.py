@@ -14,7 +14,7 @@ import logging
 from pathlib import PurePosixPath
 
 import uvicorn
-from a2a.helpers import new_text_artifact, new_text_message
+from a2a.helpers import new_task_from_user_message, new_text_artifact, new_text_message
 from a2a.server.agent_execution import AgentExecutor, RequestContext
 from a2a.server.events import EventQueue
 from a2a.server.request_handlers import DefaultRequestHandler
@@ -56,7 +56,16 @@ class WhitebookExecutor(AgentExecutor):
     async def execute(self, context: RequestContext, event_queue: EventQueue) -> None:
         query = context.get_user_input()
         logger.info("consult_clinical_protocol query=%r", query)
-        updater = TaskUpdater(event_queue, context.task_id, context.context_id)
+        # The a2a-sdk requires the agent to enqueue a Task event BEFORE
+        # any TaskStatusUpdateEvent (which TaskUpdater.start_work emits).
+        # For continuations, the framework populates context.current_task;
+        # for new requests, we construct a fresh Task from the incoming
+        # user message and enqueue it ourselves.
+        task = context.current_task
+        if task is None:
+            task = new_task_from_user_message(context.message)
+        await event_queue.enqueue_event(task)
+        updater = TaskUpdater(event_queue, task.id, task.context_id)
         await updater.start_work()
         try:
             result = await self._agent.ainvoke(
@@ -126,7 +135,7 @@ def build_agent_card(
         supported_interfaces=[
             AgentInterface(
                 url=f"http://{host}:{port}/",
-                protocol_binding="jsonrpc",
+                protocol_binding="JSONRPC",
                 protocol_version="1.0",
             )
         ],

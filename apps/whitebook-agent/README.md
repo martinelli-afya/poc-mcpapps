@@ -137,11 +137,15 @@ uv run python -c "
 import asyncio
 from a2a.client import create_client
 from a2a.helpers import new_text_message
-from a2a.types import SendMessageRequest
+from a2a.types import Role, SendMessageRequest
 
 async def main():
     client = await create_client('http://127.0.0.1:4004/')
-    req = SendMessageRequest(message=new_text_message(text='olá'))
+    # new_text_message defaults role to ROLE_AGENT — server rejects
+    # incoming messages without ROLE_USER, so pass it explicitly.
+    req = SendMessageRequest(
+        message=new_text_message(text='olá', role=Role.ROLE_USER)
+    )
     async for resp in client.send_message(req):
         if resp.HasField('task'):
             print('task.state =', resp.task.status.state)

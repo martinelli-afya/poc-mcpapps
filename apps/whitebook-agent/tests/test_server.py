@@ -27,8 +27,18 @@ async def test_executor_emits_final_text_via_task_updater(monkeypatch):
         )
     )
     executor = WhitebookExecutor(agent)
-    ctx = SimpleNamespace(get_user_input=lambda: "olá", task_id="t1", context_id="c1")
-    queue = SimpleNamespace()
+    # context.current_task is the existing Task (set by the framework
+    # for continuations); when None, executor builds one via
+    # new_task_from_user_message. We pass a pre-built stub to skip that
+    # path in the test.
+    ctx = SimpleNamespace(
+        get_user_input=lambda: "olá",
+        task_id="t1",
+        context_id="c1",
+        current_task=SimpleNamespace(id="t1", context_id="c1"),
+        message=None,
+    )
+    queue = SimpleNamespace(enqueue_event=AsyncMock())
 
     captured = {}
 
@@ -49,6 +59,11 @@ async def test_executor_emits_final_text_via_task_updater(monkeypatch):
     monkeypatch.setattr(srv, "TaskUpdater", FakeUpdater)
     await executor.execute(ctx, queue)
 
+    # Task was enqueued before any TaskStatusUpdateEvent (a2a-sdk
+    # requirement; emitting status updates without enqueuing the Task
+    # first raises InvalidAgentResponseError on the framework side).
+    queue.enqueue_event.assert_awaited_once_with(ctx.current_task)
+
     assert captured["events"] == ["start", "artifact", "complete"]
     parts = captured["parts"]
     assert len(parts) >= 1
@@ -62,8 +77,14 @@ async def test_executor_emits_final_text_via_task_updater(monkeypatch):
 async def test_executor_marks_task_failed_on_exception(monkeypatch):
     agent = SimpleNamespace(ainvoke=AsyncMock(side_effect=RuntimeError("boom")))
     executor = WhitebookExecutor(agent)
-    ctx = SimpleNamespace(get_user_input=lambda: "x", task_id="t1", context_id="c1")
-    queue = SimpleNamespace()
+    ctx = SimpleNamespace(
+        get_user_input=lambda: "x",
+        task_id="t1",
+        context_id="c1",
+        current_task=SimpleNamespace(id="t1", context_id="c1"),
+        message=None,
+    )
+    queue = SimpleNamespace(enqueue_event=AsyncMock())
     captured = {}
 
     class FakeUpdater:
@@ -92,8 +113,14 @@ async def test_executor_marks_task_failed_on_exception(monkeypatch):
 async def test_executor_marks_task_failed_when_agent_emits_no_messages(monkeypatch):
     agent = SimpleNamespace(ainvoke=AsyncMock(return_value={"messages": []}))
     executor = WhitebookExecutor(agent)
-    ctx = SimpleNamespace(get_user_input=lambda: "x", task_id="t1", context_id="c1")
-    queue = SimpleNamespace()
+    ctx = SimpleNamespace(
+        get_user_input=lambda: "x",
+        task_id="t1",
+        context_id="c1",
+        current_task=SimpleNamespace(id="t1", context_id="c1"),
+        message=None,
+    )
+    queue = SimpleNamespace(enqueue_event=AsyncMock())
     captured = {}
 
     class FakeUpdater:
