@@ -145,3 +145,52 @@ async def test_consult_clinical_protocol_query_parameter_has_description():
     desc = query_prop["description"].lower()
     assert "literalmente" in desc
     assert "não resuma" in desc
+
+
+def test_main_concatenates_mcp_and_a2a_subagents(monkeypatch, tmp_path):
+    """server.main wires both MCP and A2A loaders, concatenating their
+    subagent dicts before passing to build_agent."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from afya_assist_agent import server as srv
+
+    captured = {}
+
+    def fake_build_agent(llm, subagents, skills_dir=None):
+        captured["subagents"] = subagents
+        return object()
+
+    monkeypatch.setattr(srv, "build_agent", fake_build_agent)
+    monkeypatch.setattr(srv, "build_llm", lambda s: object())
+    monkeypatch.setattr(srv, "load_mcp_specs", lambda d: ["mcp_spec_placeholder"])
+    monkeypatch.setattr(
+        srv,
+        "build_mcp_subagents",
+        AsyncMock(return_value=[
+            {"name": "mcp-forms", "description": "d", "system_prompt": "", "tools": []}
+        ]),
+    )
+    monkeypatch.setattr(srv, "load_a2a_specs", lambda d: ["a2a_spec_placeholder"])
+    monkeypatch.setattr(
+        srv,
+        "build_a2a_subagents",
+        AsyncMock(return_value=[
+            {"name": "whitebook", "description": "d", "system_prompt": "", "tools": []}
+        ]),
+    )
+    monkeypatch.setattr(srv, "load_skill_specs", lambda d: [])
+    monkeypatch.setattr(srv, "materialize_skills", lambda specs: None)
+
+    fake_mcp = MagicMock()
+    fake_mcp.run = MagicMock()
+    monkeypatch.setattr(srv, "create_mcp_server", lambda agent, **kw: fake_mcp)
+
+    # Stub settings (load_settings reads env)
+    monkeypatch.setenv("DATABRICKS_BASE_URL", "https://x.example/serving-endpoints")
+    monkeypatch.setenv("DATABRICKS_TOKEN", "dapi-xxx")
+    monkeypatch.setenv("DATABRICKS_MODEL", "any-model")
+
+    srv.main()
+
+    names = [s["name"] for s in captured["subagents"]]
+    assert names == ["mcp-forms", "whitebook"]

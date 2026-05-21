@@ -9,6 +9,7 @@ from typing import Annotated
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
+from afya_assist_agent.a2a import build_a2a_subagents, load_a2a_specs
 from afya_assist_agent.agent import build_agent
 from afya_assist_agent.config import load_settings
 from afya_assist_agent.llm import build_llm
@@ -128,6 +129,17 @@ def main() -> None:
         len(subagents),
         [s["name"] for s in subagents],
     )
+
+    a2a_specs = load_a2a_specs(settings.a2a_dir)
+    a2a_subagents = asyncio.run(
+        build_a2a_subagents(a2a_specs, request_timeout_s=settings.a2a_request_timeout_s)
+    )
+    logger.info(
+        "loaded %d A2A subagent(s): %s",
+        len(a2a_subagents),
+        [s["name"] for s in a2a_subagents],
+    )
+    subagents = subagents + a2a_subagents  # MCP first, A2A after
 
     skill_specs = load_skill_specs(settings.skills_dir)
     skills_root = materialize_skills(skill_specs)
