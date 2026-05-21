@@ -13,7 +13,7 @@ from pathlib import Path
 
 import httpx
 import yaml
-from a2a.client import create_client
+from a2a.client import ClientConfig, create_client
 from a2a.helpers import new_text_message
 from a2a.types import AgentCard, Role, SendMessageRequest, TaskState
 from google.protobuf.json_format import Parse
@@ -154,15 +154,19 @@ async def _fetch_agent_card(url: str, headers: dict[str, str], timeout_s: int) -
         return Parse(resp.text, AgentCard())
 
 
-async def _create_client(url: str, headers: dict[str, str]):
+async def _create_client(url: str, headers: dict[str, str], timeout_s: int):
     """Thin wrapper around a2a.client.create_client so tests can patch
     it without touching the upstream API.
 
-    NOTE: header propagation may need a custom httpx client. For the
-    local POC where afya↔whitebook runs on loopback without auth,
-    headers are unused at runtime. If we add auth later we'll pass
-    them via `resolver_http_kwargs=` and a configured httpx client."""
-    return await create_client(url)
+    Passes a custom httpx.AsyncClient through ClientConfig so the
+    JSON-RPC `message/send` call uses our configured timeout (Deep
+    Agent inference on the other side can take 30-60s easily; httpx's
+    default is too aggressive). The custom client also carries the
+    auth/headers from the YAML spec for future auth use."""
+    config = ClientConfig(
+        httpx_client=httpx.AsyncClient(timeout=timeout_s, headers=headers),
+    )
+    return await create_client(url, client_config=config)
 
 
 def _default_prompt(name: str, description: str, card_skill_descs: list[str]) -> str:
@@ -230,7 +234,7 @@ def _make_send_message_tool(*, agent_name: str, url: str, headers: dict[str, str
         """Envia a mensagem ao agente remoto via A2A e retorna o texto final."""
         logger.info("A2A[%s] send_message query=%r", agent_name, query)
         try:
-            client = await _create_client(url, headers)
+            client = await _create_client(url, headers, timeout_s)
         except Exception as e:  # noqa: BLE001
             logger.warning("A2A[%s] client init failed: %s", agent_name, e)
             return f"[error] {type(e).__name__}: {e}"
