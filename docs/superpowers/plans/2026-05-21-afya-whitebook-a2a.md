@@ -716,11 +716,13 @@ uv run python -c "
 import asyncio
 from a2a.client import create_client
 from a2a.helpers import new_text_message
-from a2a.types import SendMessageRequest, TaskState
+from a2a.types import Role, SendMessageRequest, TaskState
 
 async def main():
     client = await create_client('http://127.0.0.1:4004/')
-    req = SendMessageRequest(message=new_text_message(text='olá'))
+    req = SendMessageRequest(
+        message=new_text_message(text='olá', role=Role.ROLE_USER)
+    )
     async for resp in client.send_message(req):
         if resp.HasField('task'):
             print('task.state =', resp.task.status.state)
@@ -794,11 +796,13 @@ cd apps/whitebook-agent && uv run python -c "
 import asyncio
 from a2a.client import create_client
 from a2a.helpers import new_text_message
-from a2a.types import SendMessageRequest
+from a2a.types import Role, SendMessageRequest
 
 async def main():
     client = await create_client('http://127.0.0.1:4004/')
-    req = SendMessageRequest(message=new_text_message(text='olá'))
+    req = SendMessageRequest(
+        message=new_text_message(text='olá', role=Role.ROLE_USER)
+    )
     async for resp in client.send_message(req):
         if resp.HasField('task'):
             print('state =', resp.task.status.state)
@@ -1582,7 +1586,7 @@ Append to `apps/afya-assist-agent/src/afya_assist_agent/a2a.py`:
 import httpx
 from a2a.client import create_client
 from a2a.helpers import new_text_message
-from a2a.types import AgentCard, SendMessageRequest, TaskState
+from a2a.types import AgentCard, Role, SendMessageRequest, TaskState
 from langchain_core.tools import tool as lc_tool
 
 
@@ -1682,7 +1686,11 @@ def _make_send_message_tool(*, agent_name: str, url: str, headers: dict[str, str
             return f"[error] {type(e).__name__}: {e}"
 
         try:
-            request = SendMessageRequest(message=new_text_message(text=query))
+            # new_text_message defaults role to ROLE_AGENT; the remote
+            # rejects non-USER messages, so set role explicitly.
+            request = SendMessageRequest(
+                message=new_text_message(text=query, role=Role.ROLE_USER)
+            )
             final_text: str | None = None
             error_text: str | None = None
             async for stream_response in client.send_message(request):
