@@ -2,39 +2,19 @@
 from __future__ import annotations
 
 import logging
-import os
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
+from afya_assist_agent._loader_utils import (
+    _NAME_RE,
+    _YAML_SUFFIXES,
+    _expand_env,
+)
+
 logger = logging.getLogger(__name__)
-
-_ENV_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
-
-
-def _expand_env(value: str) -> str | None:
-    """Expand `${VAR}` references in *value*.
-
-    Returns the expanded string, or ``None`` if any referenced env var
-    is unset. Callers treat ``None`` as "skip this spec".
-    """
-    missing: list[str] = []
-
-    def replace(match: re.Match[str]) -> str:
-        var = match.group(1)
-        val = os.environ.get(var)
-        if val is None:
-            missing.append(var)
-            return ""
-        return val
-
-    result = _ENV_VAR_RE.sub(replace, value)
-    if missing:
-        return None
-    return result
 
 
 def _default_prompt(name: str, description: str) -> str:
@@ -44,10 +24,6 @@ def _default_prompt(name: str, description: str) -> str:
         "Use as tools disponíveis para responder o pedido do orquestrador. "
         "Seja conciso e devolva o resultado pronto para ele consolidar."
     )
-
-
-_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
-_YAML_SUFFIXES = {".yml", ".yaml"}
 
 
 @dataclass(frozen=True)
