@@ -5,11 +5,17 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from whitebook_agent.server import _invoke_agent, create_mcp_server
+from whitebook_agent.server import (
+    WhitebookExecutor,
+    _log_skill_usage,
+    build_agent_card,
+)
 
 
 @pytest.mark.asyncio
-async def test_invoke_agent_returns_last_message_content():
+async def test_executor_emits_final_text_via_task_updater(monkeypatch):
+    """Happy path: start_work → add_artifact(parts derived from final
+    text via new_text_artifact) → complete."""
     agent = SimpleNamespace(
         ainvoke=AsyncMock(
             return_value={
@@ -20,128 +26,131 @@ async def test_invoke_agent_returns_last_message_content():
             }
         )
     )
+    executor = WhitebookExecutor(agent)
+    ctx = SimpleNamespace(get_user_input=lambda: "olá", task_id="t1", context_id="c1")
+    queue = SimpleNamespace()
 
-    result = await _invoke_agent("olá", agent)
+    captured = {}
 
-    assert result == "resposta final"
+    class FakeUpdater:
+        def __init__(self, q, task_id, context_id):
+            captured["task_id"] = task_id
+        async def start_work(self): captured.setdefault("events", []).append("start")
+        async def add_artifact(self, parts, name=None, **kw):
+            captured.setdefault("events", []).append("artifact")
+            captured["parts"] = list(parts)
+            captured["artifact_name"] = name
+        async def complete(self): captured.setdefault("events", []).append("complete")
+        async def failed(self, message=None):
+            captured.setdefault("events", []).append(("failed", message))
+        async def cancel(self): pass
+
+    import whitebook_agent.server as srv
+    monkeypatch.setattr(srv, "TaskUpdater", FakeUpdater)
+    await executor.execute(ctx, queue)
+
+    assert captured["events"] == ["start", "artifact", "complete"]
+    parts = captured["parts"]
+    assert len(parts) >= 1
+    assert any(getattr(p, "text", "") == "resposta final" for p in parts)
     agent.ainvoke.assert_awaited_once_with(
         {"messages": [{"role": "user", "content": "olá"}]}
     )
 
 
 @pytest.mark.asyncio
-async def test_invoke_agent_returns_error_string_on_exception():
+async def test_executor_marks_task_failed_on_exception(monkeypatch):
     agent = SimpleNamespace(ainvoke=AsyncMock(side_effect=RuntimeError("boom")))
+    executor = WhitebookExecutor(agent)
+    ctx = SimpleNamespace(get_user_input=lambda: "x", task_id="t1", context_id="c1")
+    queue = SimpleNamespace()
+    captured = {}
 
-    result = await _invoke_agent("olá", agent)
+    class FakeUpdater:
+        def __init__(self, *a, **kw): pass
+        async def start_work(self): captured.setdefault("events", []).append("start")
+        async def add_artifact(self, parts, name=None, **kw):
+            captured.setdefault("events", []).append("artifact")
+        async def complete(self): captured.setdefault("events", []).append("complete")
+        async def failed(self, message=None):
+            captured.setdefault("events", []).append("failed")
+            txt_parts = [getattr(p, "text", "") for p in (message.parts if message else [])]
+            captured["fail_text"] = " ".join(t for t in txt_parts if t)
+        async def cancel(self): pass
 
-    assert result.startswith("[error] RuntimeError")
-    assert "boom" in result
+    import whitebook_agent.server as srv
+    monkeypatch.setattr(srv, "TaskUpdater", FakeUpdater)
+    await executor.execute(ctx, queue)
+
+    assert "failed" in captured["events"]
+    assert "complete" not in captured["events"]
+    assert "RuntimeError" in captured["fail_text"]
+    assert "boom" in captured["fail_text"]
 
 
 @pytest.mark.asyncio
-async def test_invoke_agent_returns_error_when_agent_emits_no_messages():
+async def test_executor_marks_task_failed_when_agent_emits_no_messages(monkeypatch):
     agent = SimpleNamespace(ainvoke=AsyncMock(return_value={"messages": []}))
+    executor = WhitebookExecutor(agent)
+    ctx = SimpleNamespace(get_user_input=lambda: "x", task_id="t1", context_id="c1")
+    queue = SimpleNamespace()
+    captured = {}
 
-    result = await _invoke_agent("olá", agent)
+    class FakeUpdater:
+        def __init__(self, *a, **kw): pass
+        async def start_work(self): pass
+        async def add_artifact(self, parts, name=None, **kw): captured["artifact"] = True
+        async def complete(self): captured["complete"] = True
+        async def failed(self, message=None):
+            captured["fail_text"] = " ".join(
+                getattr(p, "text", "") for p in (message.parts if message else [])
+            )
+        async def cancel(self): pass
 
-    assert result.startswith("[error] ValueError")
-    assert "no messages" in result
+    import whitebook_agent.server as srv
+    monkeypatch.setattr(srv, "TaskUpdater", FakeUpdater)
+    await executor.execute(ctx, queue)
+
+    assert "ValueError" in captured.get("fail_text", "")
+    assert "no messages" in captured.get("fail_text", "")
+    assert "complete" not in captured
 
 
-@pytest.mark.asyncio
-async def test_create_mcp_server_uses_custom_tool_description():
-    agent = SimpleNamespace(ainvoke=AsyncMock(return_value={"messages": []}))
-
-    server = create_mcp_server(
-        agent,
+def test_build_agent_card_publishes_one_skill_with_capability_description():
+    """The Agent Card must declare the consult_clinical_protocol skill
+    and embed the URL via supported_interfaces (v1.0+ protobuf shape)."""
+    card = build_agent_card(
         host="127.0.0.1",
-        port=4003,
-        tool_description="capacidades custom aqui",
+        port=4004,
+        subagents=[{"name": "mcp-forms", "description": "Cálculos."}],
+        skill_specs=[],
     )
-
-    tools = await server.list_tools()
-    tool = next(t for t in tools if t.name == "consult_clinical_protocol")
-    assert tool.description == "capacidades custom aqui"
-
-
-@pytest.mark.asyncio
-async def test_invoke_agent_logs_skill_usage(caplog):
-    """Toda chamada `read_file` cujo path termina em `SKILL.md` é uma
-    consulta de skill via progressive disclosure — uma linha INFO por
-    chamada, com o nome da skill (= diretório pai) extraído do path."""
-    msg_with_skill = SimpleNamespace(
-        content="",
-        tool_calls=[
-            {
-                "name": "read_file",
-                "args": {
-                    "file_path": (
-                        "/tmp/afya-skills-abc/triagem-pacientes/SKILL.md"
-                    ),
-                },
-                "id": "call_1",
-            },
-        ],
-    )
-    final_msg = SimpleNamespace(content="resposta final", tool_calls=[])
-    agent = SimpleNamespace(
-        ainvoke=AsyncMock(
-            return_value={"messages": [msg_with_skill, final_msg]}
-        )
-    )
-
-    with caplog.at_level("INFO", logger="whitebook_agent.server"):
-        result = await _invoke_agent("triagem?", agent)
-
-    assert result == "resposta final"
+    assert card.name == "whitebook-agent"
     assert any(
-        "used skill=triagem-pacientes" in r.message for r in caplog.records
+        "http://127.0.0.1:4004" in iface.url for iface in card.supported_interfaces
     )
+    assert len(card.skills) == 1
+    skill = card.skills[0]
+    assert skill.id == "consult_clinical_protocol"
+    assert "mcp-forms" in skill.description
+    assert "Cálculos." in skill.description
+    assert "TOOL OBRIGATÓRIA" not in skill.description
 
 
-@pytest.mark.asyncio
-async def test_invoke_agent_ignores_non_skill_read_file_calls(caplog):
-    """Leituras de outros arquivos não devem virar log de skill."""
+def test_log_skill_usage_logs_one_line_per_skill_consultation(caplog):
+    """Inherited from the prior MCP server — skill-usage tracing
+    must keep working in the A2A version."""
     msg = SimpleNamespace(
         content="",
         tool_calls=[
             {
                 "name": "read_file",
-                "args": {"file_path": "/tmp/somewhere/other.txt"},
-                "id": "call_1",
-            },
-            {
-                "name": "write_todos",
-                "args": {"todos": []},
-                "id": "call_2",
+                "args": {"file_path": "/tmp/wb-skills-x/triagem/SKILL.md"},
+                "id": "c1",
             },
         ],
     )
-    final_msg = SimpleNamespace(content="ok", tool_calls=[])
-    agent = SimpleNamespace(
-        ainvoke=AsyncMock(return_value={"messages": [msg, final_msg]})
-    )
-
+    final = SimpleNamespace(content="ok", tool_calls=[])
     with caplog.at_level("INFO", logger="whitebook_agent.server"):
-        await _invoke_agent("?", agent)
-
-    assert not any("used skill" in r.message for r in caplog.records)
-
-
-@pytest.mark.asyncio
-async def test_consult_clinical_protocol_query_parameter_has_description():
-    """O input schema do `consult_clinical_protocol` precisa explicar ao
-    LLM upstream o que mandar no `query` — sem isso, o Claude Desktop
-    tende a resumir ou nem rotear o prompt original."""
-    agent = SimpleNamespace(ainvoke=AsyncMock(return_value={"messages": []}))
-
-    server = create_mcp_server(agent)
-
-    tools = await server.list_tools()
-    tool = next(t for t in tools if t.name == "consult_clinical_protocol")
-    query_prop = tool.inputSchema["properties"]["query"]
-    assert "description" in query_prop
-    desc = query_prop["description"].lower()
-    assert "literalmente" in desc
-    assert "não resuma" in desc
+        _log_skill_usage([msg, final])
+    assert any("used skill=triagem" in r.message for r in caplog.records)

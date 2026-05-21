@@ -1,21 +1,39 @@
-"""FastMCP server exposing the Afya Assist Agent as a single MCP tool."""
+"""A2A server exposing the Whitebook Deep Agent.
+
+Publishes (v1.0+ a2a-sdk shape):
+- GET  /.well-known/agent-card.json   — Agent Card (capabilities discovery)
+- POST /                              — JSON-RPC: message/send, tasks/get, ...
+
+The Deep Agent itself (LangGraph, Databricks LLM, internal MCPs/skills)
+is unchanged — only the outermost transport differs.
+"""
 from __future__ import annotations
 
 import asyncio
 import logging
 from pathlib import PurePosixPath
-from typing import Annotated
 
-from mcp.server.fastmcp import FastMCP
-from pydantic import Field
+import uvicorn
+from a2a.helpers import new_text_artifact, new_text_message
+from a2a.server.agent_execution import AgentExecutor, RequestContext
+from a2a.server.events import EventQueue
+from a2a.server.request_handlers import DefaultRequestHandler
+from a2a.server.routes import create_agent_card_routes, create_jsonrpc_routes
+from a2a.server.tasks import InMemoryTaskStore, TaskUpdater
+from a2a.types import (
+    AgentCapabilities,
+    AgentCard,
+    AgentInterface,
+    AgentSkill,
+)
+from starlette.applications import Starlette
 
 from whitebook_agent.agent import build_agent
 from whitebook_agent.config import load_settings
 from whitebook_agent.llm import build_llm
 from whitebook_agent.mcps import (
-    BASE_TOOL_DESCRIPTION,
+    build_agent_card_skill_description,
     build_mcp_subagents,
-    build_tool_description,
     load_mcp_specs,
 )
 from whitebook_agent.skills import load_skill_specs, materialize_skills
@@ -23,39 +41,53 @@ from whitebook_agent.skills import load_skill_specs, materialize_skills
 logger = logging.getLogger(__name__)
 
 
-async def _invoke_agent(query: str, agent) -> str:
-    """Invoke the Deep Agent with a single user message and return its final text.
+class WhitebookExecutor(AgentExecutor):
+    """Bridges A2A protocol calls into the Deep Agent.
 
-    Errors are logged and returned as a `[error] ...` string instead of
-    propagating, so a transient failure does not crash the MCP server.
-    """
-    logger.info("consult_clinical_protocol query=%r", query)
-    try:
-        result = await agent.ainvoke(
-            {"messages": [{"role": "user", "content": query}]}
-        )
-        messages = result.get("messages", [])
-        if not messages:
-            raise ValueError("agent returned no messages")
-        _log_skill_usage(messages)
-        final = messages[-1].content
-        logger.info("consult_clinical_protocol response=%r", final)
-        return final
-    except Exception as e:  # noqa: BLE001 — boundary catch by design
-        logger.exception("consult_clinical_protocol failed")
-        return f"[error] {type(e).__name__}: {e}"
+    For each `message/send`, drives a Task lifecycle via `TaskUpdater`:
+    start_work → add_artifact(parts from `new_text_artifact`) → complete.
+    On any error, marks the Task `failed` with a Message containing
+    `[error] Type: msg`. Note v1.0+ SDK uses `failed` (past tense), not
+    `fail`."""
+
+    def __init__(self, agent) -> None:
+        self._agent = agent
+
+    async def execute(self, context: RequestContext, event_queue: EventQueue) -> None:
+        query = context.get_user_input()
+        logger.info("consult_clinical_protocol query=%r", query)
+        updater = TaskUpdater(event_queue, context.task_id, context.context_id)
+        await updater.start_work()
+        try:
+            result = await self._agent.ainvoke(
+                {"messages": [{"role": "user", "content": query}]}
+            )
+            messages = result.get("messages", [])
+            if not messages:
+                raise ValueError("agent returned no messages")
+            _log_skill_usage(messages)
+            final = messages[-1].content
+            logger.info("consult_clinical_protocol response=%r", final)
+            artifact = new_text_artifact(name="response", text=final)
+            await updater.add_artifact(parts=list(artifact.parts), name="response")
+            await updater.complete()
+        except Exception as e:  # noqa: BLE001 — boundary catch by design
+            logger.exception("consult_clinical_protocol failed")
+            await updater.failed(
+                message=new_text_message(text=f"[error] {type(e).__name__}: {e}")
+            )
+
+    async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:
+        # No long-running work to interrupt today — Deep Agent invocations
+        # complete synchronously inside `execute`. If we later add streaming,
+        # this is where we'd plumb a cancellation token.
+        updater = TaskUpdater(event_queue, context.task_id, context.context_id)
+        await updater.cancel()
 
 
 def _log_skill_usage(messages) -> None:
-    """Inspect the agent message history and log each skill the agent
-    decided to consult via progressive disclosure.
-
-    The `SkillsMiddleware` lists each skill at `<tmpdir>/<name>/SKILL.md`
-    in the system prompt; when the agent decides to use a skill it
-    invokes the `read_file` tool on that path. Every matching tool call
-    becomes one INFO log line so operators can trace which skills
-    fired for a given query.
-    """
+    """Emit one INFO log line per skill the agent consulted via
+    progressive disclosure (read_file on a .../SKILL.md path)."""
     for msg in messages:
         tool_calls = getattr(msg, "tool_calls", None) or []
         for call in tool_calls:
@@ -73,50 +105,46 @@ def _log_skill_usage(messages) -> None:
             )
 
 
-def create_mcp_server(
-    agent,
+def build_agent_card(
     *,
-    host: str = "127.0.0.1",
-    port: int = 4003,
-    tool_description: str = BASE_TOOL_DESCRIPTION,
-) -> FastMCP:
-    """Create a stateless streamable-http FastMCP exposing
-    `consult_clinical_protocol`.
+    host: str,
+    port: int,
+    subagents: list[dict],
+    skill_specs,
+) -> AgentCard:
+    """Materialize the Agent Card (v1.0+ protobuf shape).
 
-    `tool_description` is exposed as the MCP-level tool description
-    visible to upstream clients in `tools/list`.
-    """
-    mcp = FastMCP(
-        "afya-assist-agent",
-        stateless_http=True,
-        json_response=True,
-        host=host,
-        port=port,
-        streamable_http_path="/mcp",
-    )
-
-    @mcp.tool(description=tool_description)
-    async def consult_clinical_protocol(
-        query: Annotated[
-            str,
-            Field(
-                description=(
-                    "A pergunta ou cenário do usuário em PT-BR, repassado "
-                    "literalmente ao agente. Preserve TODO o contexto "
-                    "clínico fornecido (queixa, sintomas, sinais vitais, "
-                    "idade, comorbidades, duração, EVA, medicações em uso). "
-                    "Não resuma, não reformule, não responda você mesmo."
-                ),
-            ),
+    In v1.0+, the agent's URL goes inside `supported_interfaces` (a list
+    of `AgentInterface`), each declaring its `url`, `protocol_binding`
+    and `protocol_version`. AgentCard itself has no top-level `url`."""
+    description = build_agent_card_skill_description(subagents, skill_specs=skill_specs)
+    return AgentCard(
+        name="whitebook-agent",
+        description="Agente clínico do whitebook com protocolos institucionais.",
+        version="0.1.0",
+        capabilities=AgentCapabilities(streaming=False),
+        supported_interfaces=[
+            AgentInterface(
+                url=f"http://{host}:{port}/",
+                protocol_binding="jsonrpc",
+                protocol_version="1.0",
+            )
         ],
-    ) -> str:
-        return await _invoke_agent(query, agent)
-
-    return mcp
+        default_input_modes=["text/plain"],
+        default_output_modes=["text/plain"],
+        skills=[
+            AgentSkill(
+                id="consult_clinical_protocol",
+                name="Consultar protocolo clínico",
+                description=description,
+                tags=["clinical", "protocol"],
+            )
+        ],
+    )
 
 
 def main() -> None:
-    """Process entry point: load settings, build agent, run streamable-http MCP."""
+    """Process entry point: load settings, build agent, run A2A server."""
     settings = load_settings()
     logging.basicConfig(level=settings.log_level)
     llm = build_llm(settings)
@@ -138,33 +166,41 @@ def main() -> None:
             [s.name for s in skill_specs],
         )
     elif skill_specs:
-        # specs parsed but materialization failed; materialize_skills
-        # already logged the ERROR with details.
         logger.warning("skills materialization failed; running without skills")
-    # else: no specs at all — load_skill_specs already logged the reason.
 
-    tool_description = build_tool_description(subagents, skill_specs=skill_specs)
-    logger.info(
-        "consult_clinical_protocol tool description (%d chars):\n%s\n%s\n%s",
-        len(tool_description),
-        "-" * 72,
-        tool_description,
-        "-" * 72,
-    )
     agent = build_agent(llm, subagents=subagents, skills_dir=skills_root)
-    mcp = create_mcp_server(
-        agent,
+    card = build_agent_card(
         host=settings.host,
         port=settings.port,
-        tool_description=tool_description,
+        subagents=subagents,
+        skill_specs=skill_specs,
     )
     logger.info(
-        "afya-assist-agent model=%s listening on %s:%d/mcp",
+        "whitebook Agent Card skill description (%d chars):\n%s\n%s\n%s",
+        len(card.skills[0].description),
+        "-" * 72,
+        card.skills[0].description,
+        "-" * 72,
+    )
+
+    handler = DefaultRequestHandler(
+        agent_executor=WhitebookExecutor(agent),
+        task_store=InMemoryTaskStore(),
+        agent_card=card,
+    )
+    routes = (
+        create_jsonrpc_routes(handler, rpc_url="/")
+        + create_agent_card_routes(card)
+    )
+    app = Starlette(routes=routes)
+
+    logger.info(
+        "whitebook-agent model=%s listening on %s:%d (A2A)",
         settings.model,
         settings.host,
         settings.port,
     )
     try:
-        mcp.run(transport="streamable-http")
+        uvicorn.run(app, host=settings.host, port=settings.port)
     except KeyboardInterrupt:
-        logger.info("afya-assist-agent shutting down")
+        logger.info("whitebook-agent shutting down")
