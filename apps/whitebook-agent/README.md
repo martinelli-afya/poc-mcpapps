@@ -1,12 +1,12 @@
 # afya-assist-agent
 
-MCP server em Python (Deep Agents/LangGraph) servindo uma tool
-`consult_clinical_protocol` que encaminha a pergunta a um Deep Agent
-rodando sobre o Databricks Model Serving.
+A2A server em Python (Deep Agents/LangGraph) que expõe um Agent Card
+(`/.well-known/agent-card.json`) e atende JSON-RPC A2A em `/`,
+encaminhando perguntas ao Deep Agent rodando sobre o Databricks Model Serving.
 
 > **Importante:** este app **não** faz parte do workspace Bun do monorepo e
 > **não** sobe com `bun run dev` no root. Roda como um processo Python
-> independente em `http://127.0.0.1:4003/mcp` por default.
+> independente em `http://127.0.0.1:4004/` por default.
 
 ## Setup
 
@@ -25,8 +25,8 @@ cp .env.example .env   # preencha DATABRICKS_BASE_URL / TOKEN / MODEL
 | `DATABRICKS_BASE_URL` | sim | — | URL `serving-endpoints` do workspace Databricks |
 | `DATABRICKS_TOKEN` | sim | — | PAT (`dapi-...`) |
 | `DATABRICKS_MODEL` | sim | — | Nome do serving endpoint a usar |
-| `MCP_AGENT_HOST` | não | `127.0.0.1` | Interface de bind |
-| `MCP_AGENT_PORT` | não | `4003` | Porta |
+| `AGENT_HOST` | não | `127.0.0.1` | Interface de bind |
+| `AGENT_PORT` | não | `4004` | Porta |
 | `LOG_LEVEL` | não | `INFO` | Nível de log Python |
 | `MCPS_DIR` | não | `./mcps` | Diretório onde o app procura YAMLs descrevendo MCPs externos (ver `mcps/README.md`). |
 | `SKILLS_DIR` | não | `./skills` | Diretório onde o app procura MDs descrevendo skills (ver `skills/README.md`). |
@@ -34,14 +34,14 @@ cp .env.example .env   # preencha DATABRICKS_BASE_URL / TOKEN / MODEL
 ## Rodar
 
 ```bash
-uv run afya-assist-agent
+uv run whitebook-agent
 # ou equivalente:
-uv run python -m afya_assist_agent
+uv run python -m whitebook_agent
 ```
 
 Saída esperada:
 ```
-INFO:afya_assist_agent.server:afya-assist-agent model=databricks-claude-sonnet-4 listening on 127.0.0.1:4003/mcp
+INFO:whitebook_agent.server:whitebook-agent model=... listening on 127.0.0.1:4004 (A2A)
 ```
 
 ## MCPs externos
@@ -117,17 +117,47 @@ uv run pytest -v
 uv run ruff check src tests
 ```
 
-## Smoke test manual (via MCP Inspector)
+## Smoke test manual (A2A)
 
 Em outro terminal, com o servidor rodando:
 
 ```bash
-npx @modelcontextprotocol/inspector http://127.0.0.1:4003/mcp
+# 1. Agent Card (descoberta)
+curl http://127.0.0.1:4004/.well-known/agent-card.json | jq
 ```
 
-No Inspector:
+Esperado: JSON com `name=whitebook-agent`, `skills[0].id=consult_clinical_protocol`
+e `supportedInterfaces[0].url` apontando para `http://127.0.0.1:4004/`.
 
-1. **Tools → List** → deve aparecer `consult_clinical_protocol`.
-2. **Tools → Call `consult_clinical_protocol`** com `{ "query": "olá" }`.
-3. Se as credenciais Databricks forem válidas → texto real do modelo.
-4. Se forem inválidas → string começando com `[error] ...` (servidor **não** cai).
+```bash
+# 2. Mandar uma mensagem usando o cliente Python do a2a-sdk
+#    (mais robusto do que montar JSON-RPC à mão, já que o shape do
+#    protobuf JSON pode variar entre versões).
+uv run python -c "
+import asyncio
+from a2a.client import create_client
+from a2a.helpers import new_text_message
+from a2a.types import SendMessageRequest
+
+async def main():
+    client = await create_client('http://127.0.0.1:4004/')
+    req = SendMessageRequest(message=new_text_message(text='olá'))
+    async for resp in client.send_message(req):
+        if resp.HasField('task'):
+            print('task.state =', resp.task.status.state)
+            for art in resp.task.artifacts:
+                for p in art.parts:
+                    print('artifact text:', p.text)
+            break
+        elif resp.HasField('message'):
+            for p in resp.message.parts:
+                print('message text:', p.text)
+            break
+
+asyncio.run(main())
+"
+```
+
+Resposta esperada: `task.state = TASK_STATE_COMPLETED` (ou
+`TASK_STATE_FAILED` se credenciais Databricks forem inválidas, com o
+`[error] ...` no `task.status.message`).

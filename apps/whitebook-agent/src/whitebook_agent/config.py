@@ -38,11 +38,11 @@ def load_settings() -> Settings:
     if missing:
         raise ValueError(f"Missing required environment variable(s): {', '.join(missing)}")
 
-    port_raw = os.environ.get("MCP_AGENT_PORT", "4003")
+    port_raw = os.environ.get("AGENT_PORT", "4004")
     try:
         port = int(port_raw)
     except ValueError as e:
-        raise ValueError(f"MCP_AGENT_PORT must be an integer, got {port_raw!r}") from e
+        raise ValueError(f"AGENT_PORT must be an integer, got {port_raw!r}") from e
 
     mcps_dir_raw = os.environ.get("MCPS_DIR")
     mcps_dir = Path(mcps_dir_raw) if mcps_dir_raw else _DEFAULT_MCPS_DIR
@@ -54,7 +54,7 @@ def load_settings() -> Settings:
         databricks_base_url=os.environ["DATABRICKS_BASE_URL"],
         databricks_token=os.environ["DATABRICKS_TOKEN"],
         model=os.environ["DATABRICKS_MODEL"],
-        host=os.environ.get("MCP_AGENT_HOST", "127.0.0.1"),
+        host=os.environ.get("AGENT_HOST", "127.0.0.1"),
         port=port,
         log_level=os.environ.get("LOG_LEVEL", "INFO"),
         mcps_dir=mcps_dir,

@@ -13,8 +13,8 @@ def _set_required(monkeypatch) -> None:
 
 def test_load_settings_ok(monkeypatch):
     _set_required(monkeypatch)
-    monkeypatch.setenv("MCP_AGENT_HOST", "0.0.0.0")
-    monkeypatch.setenv("MCP_AGENT_PORT", "5050")
+    monkeypatch.setenv("AGENT_HOST", "0.0.0.0")
+    monkeypatch.setenv("AGENT_PORT", "5050")
     monkeypatch.setenv("LOG_LEVEL", "DEBUG")
 
     s = load_settings()
@@ -46,15 +46,15 @@ def test_load_settings_defaults_when_optional_absent(monkeypatch):
     s = load_settings()
 
     assert s.host == "127.0.0.1"
-    assert s.port == 4003
+    assert s.port == 4004
     assert s.log_level == "INFO"
 
 
 def test_load_settings_rejects_non_integer_port(monkeypatch):
     _set_required(monkeypatch)
-    monkeypatch.setenv("MCP_AGENT_PORT", "not-a-number")
+    monkeypatch.setenv("AGENT_PORT", "not-a-number")
 
-    with pytest.raises(ValueError, match="MCP_AGENT_PORT"):
+    with pytest.raises(ValueError, match="AGENT_PORT"):
         load_settings()
 
 
