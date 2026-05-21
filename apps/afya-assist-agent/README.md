@@ -30,6 +30,8 @@ cp .env.example .env   # preencha DATABRICKS_BASE_URL / TOKEN / MODEL
 | `LOG_LEVEL` | não | `INFO` | Nível de log Python |
 | `MCPS_DIR` | não | `./mcps` | Diretório onde o app procura YAMLs descrevendo MCPs externos (ver `mcps/README.md`). |
 | `SKILLS_DIR` | não | `./skills` | Diretório onde o app procura MDs descrevendo skills (ver `skills/README.md`). |
+| `A2A_DIR` | não | `./a2a` | Diretório onde o app procura YAMLs declarando agentes A2A externos. |
+| `A2A_REQUEST_TIMEOUT_S` | não | `120` | Timeout (segundos) para Agent Card fetch e `message/send`. |
 
 ## Rodar
 
@@ -80,6 +82,34 @@ loaded 2 MCP subagent(s): ['mcp-consultations', 'mcp-forms']
 
 E no MCP Inspector, a tool `consult_clinical_protocol` aparecerá com
 uma description listando esses domínios.
+
+## Agentes A2A externos
+
+Além de MCPs, o agent pode delegar para outros **agentes A2A**
+(protocolo Google Agent2Agent) declarados em `a2a/`. Cada YAML
+habilitado vira um subagent do Deep Agent com a tool `send_message`,
+conversando com o agente remoto via JSON-RPC.
+
+Exemplo apontando para o `whitebook-agent` local:
+
+```yaml
+# a2a/whitebook.yml
+enabled: true
+name: whitebook
+description: |
+  Agente clínico com protocolos institucionais do whitebook.
+url: http://127.0.0.1:4004
+```
+
+Com isso, ao subir o app você deve ver no log:
+
+```
+loaded 1 A2A subagent(s): ['whitebook']
+```
+
+E o `tool_description` do `consult_clinical_protocol` passa a listar
+o whitebook entre as capacidades. Schema completo em
+[`a2a/README.md`](./a2a/README.md).
 
 ## Skills
 

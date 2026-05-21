@@ -1,0 +1,10 @@
+enabled: true
+name: whitebook
+description: |
+  Agente A2A com protocolos clínicos institucionais do whitebook
+  (triagem, CKD-EPI, etc.). Delegue para ele quando o caso clínico
+  cair nessas áreas.
+url: http://127.0.0.1:4004
+# prompt: ...        # opcional — system prompt do subagent
+# headers:           # opcional — ${ENV} expandido
+#   Authorization: Bearer ${WHITEBOOK_TOKEN}
