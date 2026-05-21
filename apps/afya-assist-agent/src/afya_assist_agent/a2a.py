@@ -11,7 +11,13 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
+import httpx
 import yaml
+from a2a.client import create_client
+from a2a.helpers import new_text_message
+from a2a.types import AgentCard, Role, SendMessageRequest, TaskState
+from google.protobuf.json_format import Parse
+from langchain_core.tools import tool as lc_tool
 
 from afya_assist_agent._loader_utils import (
     _NAME_RE,
@@ -133,3 +139,155 @@ def _parse_spec(path: Path) -> A2ASpec | None:
         prompt=prompt_raw,
         headers=expanded_headers,
     )
+
+
+async def _fetch_agent_card(url: str, headers: dict[str, str], timeout_s: int) -> AgentCard:
+    """GET the Agent Card from `{url}/.well-known/agent-card.json` and
+    parse it via the a2a-sdk protobuf type. Raises on network/parse
+    failure — `build_a2a_subagents` catches at the boundary."""
+    well_known = url.rstrip("/") + "/.well-known/agent-card.json"
+    async with httpx.AsyncClient(timeout=timeout_s, headers=headers) as http:
+        resp = await http.get(well_known)
+        resp.raise_for_status()
+        # Agent Card is published as protobuf JSON; parse with google's
+        # protobuf JSON parser into an AgentCard protobuf message.
+        return Parse(resp.text, AgentCard())
+
+
+async def _create_client(url: str, headers: dict[str, str]):
+    """Thin wrapper around a2a.client.create_client so tests can patch
+    it without touching the upstream API.
+
+    NOTE: header propagation may need a custom httpx client. For the
+    local POC where afya↔whitebook runs on loopback without auth,
+    headers are unused at runtime. If we add auth later we'll pass
+    them via `resolver_http_kwargs=` and a configured httpx client."""
+    return await create_client(url)
+
+
+def _default_prompt(name: str, description: str, card_skill_descs: list[str]) -> str:
+    """System prompt used when the YAML doesn't carry `prompt:`."""
+    skills_text = ""
+    if card_skill_descs:
+        skills_text = "\n\nCapacidades publicadas pelo agente remoto:\n- " + "\n- ".join(
+            card_skill_descs
+        )
+    return (
+        f'Você é o subagent "{name}". {description.strip()}{skills_text}\n\n'
+        "Para falar com o agente remoto, use a tool send_message. "
+        "Encaminhe a mensagem do orquestrador literalmente."
+    )
+
+
+async def build_a2a_subagents(
+    specs: list[A2ASpec],
+    *,
+    request_timeout_s: int = 120,
+) -> list[dict]:
+    """For each spec, fetch the Agent Card (skip+log on failure) and
+    return a Deep Agents subagent dict with a single send_message tool."""
+    if not specs:
+        return []
+
+    subagents: list[dict] = []
+    for spec in specs:
+        try:
+            card = await _fetch_agent_card(spec.url, spec.headers, request_timeout_s)
+        except Exception as e:  # noqa: BLE001 — external boundary
+            logger.warning("A2A %s unreachable: %s", spec.name, e)
+            continue
+
+        skill_descs = [f"{s.name}: {s.description}" for s in (card.skills or [])]
+        prompt = spec.prompt or _default_prompt(spec.name, spec.description, skill_descs)
+        send_tool = _make_send_message_tool(
+            agent_name=spec.name,
+            url=spec.url,
+            headers=spec.headers,
+            timeout_s=request_timeout_s,
+        )
+        subagents.append(
+            {
+                "name": spec.name,
+                "description": spec.description.strip(),
+                "system_prompt": prompt,
+                "tools": [send_tool],
+            }
+        )
+    return subagents
+
+
+def _make_send_message_tool(*, agent_name: str, url: str, headers: dict[str, str], timeout_s: int):
+    """Build a LangChain tool whose `.coroutine` sends one A2A message
+    and returns the final text (or `[error] ...`).
+
+    Iterates over `client.send_message(SendMessageRequest)` which yields
+    `StreamResponse` protobufs (oneof: task / message / status_update /
+    artifact_update). Stops when we see a terminal Task or a direct
+    Message response."""
+
+    @lc_tool("send_message")
+    async def send_message(query: str) -> str:
+        """Envia a mensagem ao agente remoto via A2A e retorna o texto final."""
+        logger.info("A2A[%s] send_message query=%r", agent_name, query)
+        try:
+            client = await _create_client(url, headers)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("A2A[%s] client init failed: %s", agent_name, e)
+            return f"[error] {type(e).__name__}: {e}"
+
+        try:
+            # new_text_message defaults role to ROLE_AGENT; the remote
+            # rejects non-USER messages, so set role explicitly.
+            request = SendMessageRequest(
+                message=new_text_message(text=query, role=Role.ROLE_USER)
+            )
+            final_text: str | None = None
+            error_text: str | None = None
+            async for stream_response in client.send_message(request):
+                if stream_response.HasField("task"):
+                    task = stream_response.task
+                    state = task.status.state
+                    if state == TaskState.TASK_STATE_FAILED:
+                        msg_parts = (task.status.message.parts
+                                     if task.status.HasField("message") else [])
+                        msg_text = " ".join(
+                            getattr(p, "text", "") for p in msg_parts
+                        ).strip()
+                        error_text = msg_text if msg_text.startswith("[error]") else (
+                            f"[error] {msg_text}" if msg_text else "[error] task failed"
+                        )
+                        break
+                    if state == TaskState.TASK_STATE_CANCELED:
+                        error_text = "[error] task canceled"
+                        break
+                    if state == TaskState.TASK_STATE_COMPLETED:
+                        for artifact in task.artifacts:
+                            for p in artifact.parts:
+                                text = getattr(p, "text", "")
+                                if text:
+                                    final_text = text
+                        break
+                elif stream_response.HasField("message"):
+                    for p in stream_response.message.parts:
+                        text = getattr(p, "text", "")
+                        if text:
+                            final_text = text
+                    break
+            result = error_text or final_text or "[error] no response from remote agent"
+        except Exception as e:  # noqa: BLE001 — external boundary
+            logger.warning("A2A[%s] send_message failed: %s", agent_name, e)
+            result = f"[error] {type(e).__name__}: {e}"
+        finally:
+            close = getattr(client, "close", None)
+            if close is not None:
+                try:
+                    close_result = close()
+                    if hasattr(close_result, "__await__"):
+                        await close_result
+                except Exception:  # noqa: BLE001
+                    pass
+
+        logger.info("A2A[%s] send_message response=%r", agent_name, result)
+        return result
+
+    return send_message
