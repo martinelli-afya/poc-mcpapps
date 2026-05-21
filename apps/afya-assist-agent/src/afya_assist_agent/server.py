@@ -164,4 +164,7 @@ def main() -> None:
         settings.host,
         settings.port,
     )
-    mcp.run(transport="streamable-http")
+    try:
+        mcp.run(transport="streamable-http")
+    except KeyboardInterrupt:
+        logger.info("afya-assist-agent shutting down")

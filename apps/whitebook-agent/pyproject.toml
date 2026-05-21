@@ -1,0 +1,41 @@
+[project]
+name = "whitebook-agent"
+version = "0.1.0"
+description = "MCP server backed by Deep Agents for the Afya assistant POC"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "mcp>=1.27.1",
+    "deepagents>=0.6.1",
+    "langchain-openai>=1.2.1",
+    "langchain-mcp-adapters>=0.1.6",
+    "pyyaml>=6.0.2",
+    "python-dotenv>=1.2.2",
+]
+
+[project.scripts]
+whitebook-agent = "whitebook_agent.server:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=1.3.0",
+    "ruff>=0.15.13",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/whitebook_agent"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
