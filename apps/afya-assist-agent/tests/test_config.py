@@ -96,3 +96,31 @@ def test_load_settings_skills_dir_override(monkeypatch, tmp_path):
     s = load_settings()
 
     assert s.skills_dir == custom
+
+
+def test_load_settings_defaults_a2a_dir_to_app_a2a(monkeypatch, tmp_path):
+    _set_required(monkeypatch)
+    monkeypatch.delenv("A2A_DIR", raising=False)
+    monkeypatch.delenv("A2A_REQUEST_TIMEOUT_S", raising=False)
+
+    s = load_settings()
+    assert s.a2a_dir.name == "a2a"
+    assert s.a2a_request_timeout_s == 120
+
+
+def test_load_settings_a2a_dir_overridden_by_env(monkeypatch, tmp_path):
+    _set_required(monkeypatch)
+    monkeypatch.setenv("A2A_DIR", str(tmp_path))
+    monkeypatch.setenv("A2A_REQUEST_TIMEOUT_S", "45")
+
+    s = load_settings()
+    assert s.a2a_dir == tmp_path
+    assert s.a2a_request_timeout_s == 45
+
+
+def test_load_settings_a2a_request_timeout_must_be_int(monkeypatch):
+    _set_required(monkeypatch)
+    monkeypatch.setenv("A2A_REQUEST_TIMEOUT_S", "not-a-number")
+
+    with pytest.raises(ValueError, match="A2A_REQUEST_TIMEOUT_S"):
+        load_settings()

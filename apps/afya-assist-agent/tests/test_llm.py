@@ -24,6 +24,8 @@ def test_build_llm_passes_databricks_params(monkeypatch):
         log_level="INFO",
         mcps_dir=Path("/tmp/ignored"),
         skills_dir=Path("/tmp/ignored-skills"),
+        a2a_dir=Path("/tmp/ignored-a2a"),
+        a2a_request_timeout_s=120,
     )
 
     result = llm_module.build_llm(settings)

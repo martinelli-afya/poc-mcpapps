@@ -16,6 +16,7 @@ _APP_ROOT = Path(__file__).resolve().parents[2]
 _APP_ENV_FILE = _APP_ROOT / ".env"
 _DEFAULT_MCPS_DIR = _APP_ROOT / "mcps"
 _DEFAULT_SKILLS_DIR = _APP_ROOT / "skills"
+_DEFAULT_A2A_DIR = _APP_ROOT / "a2a"
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,8 @@ class Settings:
     log_level: str
     mcps_dir: Path
     skills_dir: Path
+    a2a_dir: Path
+    a2a_request_timeout_s: int
 
 
 def load_settings() -> Settings:
@@ -50,6 +53,17 @@ def load_settings() -> Settings:
     skills_dir_raw = os.environ.get("SKILLS_DIR")
     skills_dir = Path(skills_dir_raw) if skills_dir_raw else _DEFAULT_SKILLS_DIR
 
+    a2a_dir_raw = os.environ.get("A2A_DIR")
+    a2a_dir = Path(a2a_dir_raw) if a2a_dir_raw else _DEFAULT_A2A_DIR
+
+    timeout_raw = os.environ.get("A2A_REQUEST_TIMEOUT_S", "120")
+    try:
+        a2a_request_timeout_s = int(timeout_raw)
+    except ValueError as e:
+        raise ValueError(
+            f"A2A_REQUEST_TIMEOUT_S must be an integer, got {timeout_raw!r}"
+        ) from e
+
     return Settings(
         databricks_base_url=os.environ["DATABRICKS_BASE_URL"],
         databricks_token=os.environ["DATABRICKS_TOKEN"],
@@ -59,4 +73,6 @@ def load_settings() -> Settings:
         log_level=os.environ.get("LOG_LEVEL", "INFO"),
         mcps_dir=mcps_dir,
         skills_dir=skills_dir,
+        a2a_dir=a2a_dir,
+        a2a_request_timeout_s=a2a_request_timeout_s,
     )
