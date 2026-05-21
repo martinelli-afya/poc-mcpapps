@@ -289,3 +289,31 @@ def build_tool_description(subagents: list[dict], skill_specs=None) -> str:
     )
     return _TOOL_HEADER + "\n\n" + "\n\n".join(blocks)
 
+
+def build_agent_card_skill_description(subagents: list[dict], skill_specs=None) -> str:
+    """Compose a NEUTRAL description of this agent's capabilities for
+    publication in the A2A Agent Card.
+
+    Unlike `build_tool_description`, this does NOT prepend the
+    orchestrator-facing "TOOL OBRIGATÓRIA..." prose — that prose is the
+    afya orchestrator's instruction to ITSELF on how to route, and has
+    no business leaking into the whitebook Agent Card consumed by other
+    agents.
+
+    With no subagents and no skills, returns BASE_TOOL_DESCRIPTION
+    (matches the legacy minimal-description behavior).
+    """
+    skill_specs = skill_specs or []
+    if not subagents and not skill_specs:
+        return BASE_TOOL_DESCRIPTION
+
+    blocks = [
+        f"## {sub['name']}\n{sub['description'].strip()}"
+        for sub in subagents
+    ]
+    blocks.extend(
+        f"## {s.name}\n{s.description.strip()}"
+        for s in skill_specs
+    )
+    return "\n\n".join(blocks)
+

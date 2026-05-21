@@ -456,3 +456,32 @@ def test_build_description_skill_strips_trailing_whitespace():
     assert "## x" in out
     assert "padding skill" in out
     assert "skill   \n\n" not in out
+
+
+def test_build_agent_card_skill_description_empty_returns_base():
+    from whitebook_agent.mcps import (
+        BASE_TOOL_DESCRIPTION,
+        build_agent_card_skill_description,
+    )
+
+    assert build_agent_card_skill_description([], skill_specs=None) == BASE_TOOL_DESCRIPTION
+
+
+def test_build_agent_card_skill_description_lists_subagents_and_skills():
+    from types import SimpleNamespace
+
+    from whitebook_agent.mcps import build_agent_card_skill_description
+
+    subagents = [
+        {"name": "mcp-forms", "description": "Faz cálculos clínicos."},
+        {"name": "mcp-consultations", "description": "Lista consultas."},
+    ]
+    skills = [SimpleNamespace(name="triagem", description="Organiza sintomas.")]
+
+    out = build_agent_card_skill_description(subagents, skill_specs=skills)
+
+    assert "## mcp-forms\nFaz cálculos clínicos." in out
+    assert "## mcp-consultations\nLista consultas." in out
+    assert "## triagem\nOrganiza sintomas." in out
+    # Must NOT contain the orchestrator-bait header from build_tool_description
+    assert "TOOL OBRIGATÓRIA" not in out
