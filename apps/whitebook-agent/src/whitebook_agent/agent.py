@@ -6,7 +6,7 @@ from pathlib import Path
 from deepagents import create_deep_agent
 from deepagents.backends.filesystem import FilesystemBackend
 
-INSTRUCTIONS = """Você é o Afya Assist Agent, um assistente clínico em
+INSTRUCTIONS = """Você é o Whitebook Agent, um assistente clínico em
 desenvolvimento. Responda em português, de forma concisa, citando
 limitações quando não tiver evidência. Esta é uma versão inicial.
 
